@@ -1,0 +1,6 @@
+{
+  "name": "@agent-runtime/contracts",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "tsc -p tsconfig.json", "test": "echo no-tests", "lint": "echo no-lint" }
+}
