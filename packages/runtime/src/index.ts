@@ -1,4 +1,4 @@
-import type { RunInput } from '@agent-runtime/contracts';
+import type { RunInput } from '@lucidity-runtime/contracts';
 
 export interface AgentRuntime {
   start(input: RunInput, deps: RuntimeDependencies): Promise<RunResult>;

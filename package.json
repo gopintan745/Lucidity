@@ -7,7 +7,7 @@
     "dev": "pnpm -r --parallel dev",
     "test": "pnpm -r test",
     "lint": "pnpm -r lint",
-    "db:migrate": "pnpm --filter @agent-runtime/api db:migrate"
+    "db:migrate": "pnpm --filter @lucidity-runtime/api db:migrate"
   },
   "devDependencies": {
     "typescript": "^5.7.0"
