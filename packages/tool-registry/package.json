@@ -1,0 +1,10 @@
+{
+  "name": "@lucidity-runtime/tool-registry",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "echo tool-registry package placeholder",
+    "test": "echo no-tests",
+    "lint": "echo no-lint"
+  }
+}

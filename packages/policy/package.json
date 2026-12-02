@@ -1,0 +1,10 @@
+{
+  "name": "@lucidity-runtime/policy",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "echo policy package placeholder",
+    "test": "echo no-tests",
+    "lint": "echo no-lint"
+  }
+}

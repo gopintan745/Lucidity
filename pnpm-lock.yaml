@@ -56,11 +56,15 @@ importers:
 
   packages/contracts: {}
 
+  packages/policy: {}
+
   packages/runtime:
     dependencies:
       '@lucidity-runtime/contracts':
         specifier: workspace:*
         version: link:../contracts
+
+  packages/tool-registry: {}
 
 packages:
 
