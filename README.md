@@ -17,3 +17,9 @@ Monorepo scaffold for the modular agent runtime described in [the system archite
 - `infra` — Docker Compose and service configuration
 
 This is an initial filesystem scaffold. Implementations should preserve the boundaries and invariants in the architecture document.
+
+## Contributor quick start
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for the pinned toolchain, dependency installation, local Compose workflow, placeholder application commands, and quality checks.
+
+For service health, configuration, port, reset, and quality-check failures, see [docs/Troubleshooting.md](./docs/Troubleshooting.md).
