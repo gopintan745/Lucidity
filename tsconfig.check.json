@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "include": [
+    "daemon/src/**/*.ts",
+    "packages/contracts/src/**/*.ts",
+    "packages/runtime/src/**/*.ts"
+  ]
+}

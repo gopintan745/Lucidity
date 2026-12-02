@@ -6,10 +6,19 @@
     "build": "pnpm -r build",
     "dev": "pnpm -r --parallel dev",
     "test": "pnpm -r test",
-    "lint": "pnpm -r lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.check.json --noEmit",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck",
     "db:migrate": "pnpm --filter @lucidity-runtime/api db:migrate"
   },
   "devDependencies": {
-    "typescript": "^5.7.0"
+    "@eslint/js": "^9.17.0",
+    "eslint": "^9.17.0",
+    "globals": "^15.14.0",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.0",
+    "typescript-eslint": "^8.18.0"
   }
 }
