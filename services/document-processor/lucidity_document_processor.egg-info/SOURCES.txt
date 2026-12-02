@@ -1,0 +1,8 @@
+README.md
+pyproject.toml
+app/main.py
+lucidity_document_processor.egg-info/PKG-INFO
+lucidity_document_processor.egg-info/SOURCES.txt
+lucidity_document_processor.egg-info/dependency_links.txt
+lucidity_document_processor.egg-info/requires.txt
+lucidity_document_processor.egg-info/top_level.txt
