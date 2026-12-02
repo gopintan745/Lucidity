@@ -1,0 +1,13 @@
+{
+  "name": "@lucidity-runtime/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/main.js",
+    "dev": "node --watch dist/main.js"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7"
+  }
+}

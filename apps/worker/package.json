@@ -1,0 +1,10 @@
+{
+  "name": "@lucidity-runtime/worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/main.js",
+    "dev": "node --watch dist/main.js"
+  }
+}

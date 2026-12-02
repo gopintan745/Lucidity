@@ -27,6 +27,20 @@ importers:
         specifier: 8.74.0
         version: 8.74.0(eslint@9.39.5)(typescript@5.9.3)
 
+  apps/api:
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.7
+        version: 22.20.7
+
+  apps/web:
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.7
+        version: 22.20.7
+
+  apps/worker: {}
+
   daemon:
     dependencies:
       dotenv:

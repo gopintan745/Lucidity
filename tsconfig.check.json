@@ -1,9 +1,16 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@lucidity-runtime/contracts": ["packages/contracts/src/index.ts"]
+    }
   },
   "include": [
+    "apps/api/src/**/*.ts",
+    "apps/web/src/**/*.ts",
+    "apps/worker/src/**/*.ts",
     "daemon/src/**/*.ts",
     "packages/contracts/src/**/*.ts",
     "packages/runtime/src/**/*.ts"
