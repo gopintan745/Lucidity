@@ -9,35 +9,35 @@ importers:
   .:
     devDependencies:
       '@eslint/js':
-        specifier: ^9.17.0
+        specifier: 9.39.5
         version: 9.39.5
       eslint:
-        specifier: ^9.17.0
+        specifier: 9.39.5
         version: 9.39.5
       globals:
-        specifier: ^15.14.0
+        specifier: 15.15.0
         version: 15.15.0
       prettier:
-        specifier: ^3.4.2
+        specifier: 3.10.1
         version: 3.10.1
       typescript:
-        specifier: ^5.7.0
+        specifier: 5.9.3
         version: 5.9.3
       typescript-eslint:
-        specifier: ^8.18.0
+        specifier: 8.74.0
         version: 8.74.0(eslint@9.39.5)(typescript@5.9.3)
 
   daemon:
     dependencies:
       dotenv:
-        specifier: ^18.0.10
+        specifier: 18.0.10
         version: 18.0.10
     devDependencies:
       '@types/node':
-        specifier: ^22.20.7
+        specifier: 22.20.7
         version: 22.20.7
       typescript:
-        specifier: ^5.7.0
+        specifier: 5.9.3
         version: 5.9.3
 
   packages/contracts: {}

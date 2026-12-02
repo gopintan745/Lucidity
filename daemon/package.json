@@ -7,10 +7,10 @@
     "start": "node dist/main.js"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
-    "typescript": "^5.7.0"
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3"
   },
   "dependencies": {
-    "dotenv": "^18.0.10"
+    "dotenv": "18.0.10"
   }
 }
