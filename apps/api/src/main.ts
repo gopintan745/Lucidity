@@ -1,6 +1,8 @@
 import { createServer } from 'node:http';
 
-const port = Number(process.env.API_PORT ?? 3000);
+import { loadApiConfig } from './config.js';
+
+const { apiPort: port } = loadApiConfig();
 
 const server = createServer((request, response) => {
   if (request.method === 'GET' && request.url === '/health') {

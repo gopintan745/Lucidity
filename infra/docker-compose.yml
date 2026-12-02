@@ -5,10 +5,10 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-agent_runtime}
       POSTGRES_USER: ${POSTGRES_USER:-agent_runtime}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
-    ports: ["5432:5432"]
-    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    ports: ['5432:5432']
+    volumes: ['postgres-data:/var/lib/postgresql/data']
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
       interval: 5s
       timeout: 5s
       retries: 10
@@ -16,26 +16,26 @@ services:
 
   redis:
     image: redis:7-alpine
-    ports: ["6379:6379"]
+    ports: ['6379:6379']
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       timeout: 3s
       retries: 10
 
   garage:
     image: dxflrs/garage:v2.6.0
-    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    command: ['/garage', 'server', '--single-node', '--default-bucket']
     environment:
       GARAGE_DEFAULT_ACCESS_KEY: ${OBJECT_STORE_ACCESS_KEY:-agent-runtime}
       GARAGE_DEFAULT_SECRET_KEY: ${OBJECT_STORE_SECRET_KEY:-change-me-object-secret}
       GARAGE_DEFAULT_BUCKET: ${OBJECT_STORE_BUCKET:-agent-artifacts}
-    ports: ["3900:3900", "3903:3903"]
+    ports: ['3900:3900', '3903:3903']
     volumes:
       - ./garage/garage.toml:/etc/garage.toml:ro
       - garage-data:/var/lib/garage
     healthcheck:
-      test: ["CMD", "/garage", "status"]
+      test: ['CMD', '/garage', 'status']
       interval: 5s
       timeout: 5s
       retries: 10

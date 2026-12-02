@@ -32,15 +32,15 @@ The worker maps these paths to an approved local mount, brokered daemon API, or 
 
 ## Storage model
 
-| Content | Canonical storage | Run access |
-| --- | --- | --- |
-| Local checkout | User-selected root known to paired daemon | Scoped sandbox mount or filesystem broker |
-| Cloud project | Object storage plus project metadata | Snapshot copied to ephemeral worker volume |
-| Working copy | Disposable worktree/volume | Read/write for one run only |
-| Inputs | Project store or explicitly staged objects | Read-only by default |
-| Outputs | Object storage or local artifact area | Write under `/project/outputs` |
-| Scratch | Worker-local disk | Deleted when lease ends |
-| Secrets | Secret store/vault | Injected just in time to authorized adapters |
+| Content        | Canonical storage                          | Run access                                   |
+| -------------- | ------------------------------------------ | -------------------------------------------- |
+| Local checkout | User-selected root known to paired daemon  | Scoped sandbox mount or filesystem broker    |
+| Cloud project  | Object storage plus project metadata       | Snapshot copied to ephemeral worker volume   |
+| Working copy   | Disposable worktree/volume                 | Read/write for one run only                  |
+| Inputs         | Project store or explicitly staged objects | Read-only by default                         |
+| Outputs        | Object storage or local artifact area      | Write under `/project/outputs`               |
+| Scratch        | Worker-local disk                          | Deleted when lease ends                      |
+| Secrets        | Secret store/vault                         | Injected just in time to authorized adapters |
 
 Store file metadata, ownership, version/checksum, size, media type, and object reference in Postgres. Keep bulk content outside relational rows. Use checksums and immutable artifact versions.
 
@@ -85,14 +85,14 @@ Audit metadata and hashes by default, not full content. Apply workspace filters,
 
 ## Failure and concurrency behavior
 
-| Condition | Handling |
-| --- | --- |
-| Worker/daemon lost | Expire lease; quarantine/discard uncommitted copy; resume only from consistent checkpoint |
-| Storage unavailable | Fail closed for writes; preserve last durable version |
-| Version conflict | Report conflict; require rebase or a new working copy |
-| Partial upload | Use temporary object key; publish manifest after checksum verification |
-| Quota exceeded | Stop writes cleanly and report; never evict unrelated files |
-| Cancellation | Stop subprocesses, flush approved artifacts, revoke lease, remove scratch |
+| Condition           | Handling                                                                                  |
+| ------------------- | ----------------------------------------------------------------------------------------- |
+| Worker/daemon lost  | Expire lease; quarantine/discard uncommitted copy; resume only from consistent checkpoint |
+| Storage unavailable | Fail closed for writes; preserve last durable version                                     |
+| Version conflict    | Report conflict; require rebase or a new working copy                                     |
+| Partial upload      | Use temporary object key; publish manifest after checksum verification                    |
+| Quota exceeded      | Stop writes cleanly and report; never evict unrelated files                               |
+| Cancellation        | Stop subprocesses, flush approved artifacts, revoke lease, remove scratch                 |
 
 ## Security and retention
 

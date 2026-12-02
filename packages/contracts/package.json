@@ -11,6 +11,12 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist"],
-  "scripts": { "build": "tsc -p tsconfig.json", "test": "echo no-tests", "lint": "echo no-lint" }
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "echo no-tests",
+    "lint": "echo no-lint"
+  }
 }

@@ -1,5 +1,13 @@
 export type Placement = 'local' | 'cloud' | 'hybrid';
-export type RunStatus = 'queued' | 'leased' | 'running' | 'awaiting_approval' | 'succeeded' | 'failed' | 'cancelled' | 'expired';
+export type RunStatus =
+  | 'queued'
+  | 'leased'
+  | 'running'
+  | 'awaiting_approval'
+  | 'succeeded'
+  | 'failed'
+  | 'cancelled'
+  | 'expired';
 
 export interface RunInput {
   taskId: string;
@@ -8,7 +16,12 @@ export interface RunInput {
   agentVersion: string;
   userMessage: string;
   placement: Placement;
-  limits: { maxSteps: number; maxWallTimeSeconds: number; maxToolCalls: number; maxTokens?: number };
+  limits: {
+    maxSteps: number;
+    maxWallTimeSeconds: number;
+    maxToolCalls: number;
+    maxTokens?: number;
+  };
 }
 
 export interface JobEnvelope extends RunInput {

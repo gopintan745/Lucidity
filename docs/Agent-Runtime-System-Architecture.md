@@ -50,20 +50,20 @@ Keep deployment simple and boundaries clear. PostgreSQL is authoritative; queues
 
 ### Functional
 
-| ID | Requirement |
-| --- | --- |
-| FR-01 | Create, inspect, cancel, retry, and resume tasks. |
-| FR-02 | Select profile, model policy, tools, limits, and placement. |
-| FR-03 | Stream status and output through SSE/WebSocket. |
-| FR-04 | Normalize model streaming, tool calls, usage, and errors. |
-| FR-05 | Register/version/discover/authorize built-in and MCP tools. |
+| ID    | Requirement                                                                |
+| ----- | -------------------------------------------------------------------------- |
+| FR-01 | Create, inspect, cancel, retry, and resume tasks.                          |
+| FR-02 | Select profile, model policy, tools, limits, and placement.                |
+| FR-03 | Stream status and output through SSE/WebSocket.                            |
+| FR-04 | Normalize model streaming, tool calls, usage, and errors.                  |
+| FR-05 | Register/version/discover/authorize built-in and MCP tools.                |
 | FR-06 | Enforce policy on placement, models, tools, files, network, and artifacts. |
-| FR-07 | Persist run state, checkpoints, events, provenance, and artifacts. |
-| FR-08 | Run local daemon and cloud workers behind a common protocol. |
-| FR-09 | Extract common research documents through Python service. |
-| FR-10 | Pause for and audit human approvals. |
-| FR-11 | Search scoped project/task memory. |
-| FR-12 | Capture correlated traces, logs, metrics, usage, and outcomes. |
+| FR-07 | Persist run state, checkpoints, events, provenance, and artifacts.         |
+| FR-08 | Run local daemon and cloud workers behind a common protocol.               |
+| FR-09 | Extract common research documents through Python service.                  |
+| FR-10 | Pause for and audit human approvals.                                       |
+| FR-11 | Search scoped project/task memory.                                         |
+| FR-12 | Capture correlated traces, logs, metrics, usage, and outcomes.             |
 
 Quality attributes: security and least privilege; durable/resumable execution; auditable provenance; modular extensibility; interactive streaming; portability; maintainability through module boundaries.
 
@@ -141,20 +141,20 @@ flowchart TB
 
 **Execution plane:** runtime workers perform model/tool loops. Local workers see only paired workspaces; cloud workers see staged artifacts only and explicitly allowed network resources.
 
-| Module | Responsibility / interface |
-| --- | --- |
-| Identity & Workspace | Authentication context, ownership, workspace scope |
-| Task Manager | Lifecycle, budgets, cancellation, retry |
-| Orchestrator | Runtime loop, placement, checkpoints |
-| Agent Catalog | Profile/version resolution |
-| Policy & Approval | Allow/deny/approval, capabilities, placement |
-| Context & Memory | Retrieval and context assembly |
-| Model Gateway | Provider adapters and normalized streams |
-| Tool Registry | Schemas, versions, invocation dispatch |
-| Worker Manager | Pairing, heartbeat, lease, dispatch |
-| Artifact & Source Store | Immutable objects, provenance |
-| Observability | Correlation, redaction, traces and metrics |
-| API/UI | REST/SSE, validation, task and approval views |
+| Module                  | Responsibility / interface                         |
+| ----------------------- | -------------------------------------------------- |
+| Identity & Workspace    | Authentication context, ownership, workspace scope |
+| Task Manager            | Lifecycle, budgets, cancellation, retry            |
+| Orchestrator            | Runtime loop, placement, checkpoints               |
+| Agent Catalog           | Profile/version resolution                         |
+| Policy & Approval       | Allow/deny/approval, capabilities, placement       |
+| Context & Memory        | Retrieval and context assembly                     |
+| Model Gateway           | Provider adapters and normalized streams           |
+| Tool Registry           | Schemas, versions, invocation dispatch             |
+| Worker Manager          | Pairing, heartbeat, lease, dispatch                |
+| Artifact & Source Store | Immutable objects, provenance                      |
+| Observability           | Correlation, redaction, traces and metrics         |
+| API/UI                  | REST/SSE, validation, task and approval views      |
 
 ## 7. Interfaces and component behavior
 
@@ -172,17 +172,34 @@ Runtime boundary (illustrative TypeScript):
 ```ts
 interface AgentRuntime {
   start(input: RunInput, deps: RuntimeDependencies): Promise<RunResult>;
-  resume(checkpoint: RunCheckpoint, input: ResumeInput, deps: RuntimeDependencies): Promise<RunResult>;
+  resume(
+    checkpoint: RunCheckpoint,
+    input: ResumeInput,
+    deps: RuntimeDependencies,
+  ): Promise<RunResult>;
   cancel(runId: string, reason?: string): Promise<void>;
 }
 interface RuntimeDependencies {
-  models: ModelGateway; tools: ToolExecutor; context: ContextProvider;
-  policy: PolicyEngine; events: EventPublisher; artifacts: ArtifactStore;
+  models: ModelGateway;
+  tools: ToolExecutor;
+  context: ContextProvider;
+  policy: PolicyEngine;
+  events: EventPublisher;
+  artifacts: ArtifactStore;
 }
 interface RunInput {
-  taskId: string; runId: string; workspaceId: string; agentVersion: string;
-  userMessage: string; placement: "local" | "cloud" | "hybrid";
-  limits: { maxSteps: number; maxWallTimeSeconds: number; maxToolCalls: number; maxTokens?: number };
+  taskId: string;
+  runId: string;
+  workspaceId: string;
+  agentVersion: string;
+  userMessage: string;
+  placement: 'local' | 'cloud' | 'hybrid';
+  limits: {
+    maxSteps: number;
+    maxWallTimeSeconds: number;
+    maxToolCalls: number;
+    maxTokens?: number;
+  };
 }
 ```
 
@@ -282,18 +299,18 @@ Placement is visible before run. Local-only means no silent cloud reroute. A mod
 
 ## 11. Failure handling and consistency
 
-| Failure | Response |
-| --- | --- |
-| Model timeout/rate limit | Bounded jitter retry for retryable failures; respect deadline/provider policy |
-| Tool crash | Record failure; retry only if idempotent; allow recovery or pause |
-| Worker loss | Lease expiry; fencing token; resume latest checkpoint |
-| Duplicate delivery/event | Idempotency keys and unique event IDs |
-| API restart | Rehydrate from Postgres; outbox republishes |
-| Redis loss | Rebuild from durable state/outbox |
-| Postgres unavailable | Stop new work; safely pause/fail workers |
-| Daemon offline | Queue/pause/expire; reroute only after policy re-evaluation and user-visible consent |
-| Parser error | Preserve input; expose error and retry |
-| Approval expiry | Deny; obtain fresh approval |
+| Failure                  | Response                                                                             |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| Model timeout/rate limit | Bounded jitter retry for retryable failures; respect deadline/provider policy        |
+| Tool crash               | Record failure; retry only if idempotent; allow recovery or pause                    |
+| Worker loss              | Lease expiry; fencing token; resume latest checkpoint                                |
+| Duplicate delivery/event | Idempotency keys and unique event IDs                                                |
+| API restart              | Rehydrate from Postgres; outbox republishes                                          |
+| Redis loss               | Rebuild from durable state/outbox                                                    |
+| Postgres unavailable     | Stop new work; safely pause/fail workers                                             |
+| Daemon offline           | Queue/pause/expire; reroute only after policy re-evaluation and user-visible consent |
+| Parser error             | Preserve input; expose error and retry                                               |
+| Approval expiry          | Deny; obtain fresh approval                                                          |
 
 Use transactional outbox; commit state before dispatch. Queue delivery is at least once. Consumers are idempotent. Leases/fencing prevent stale workers committing after reassignment. State machine: `queued → leased → running ↔ awaiting_approval → succeeded | failed | cancelled | expired`.
 
@@ -309,17 +326,17 @@ Dashboards: queue age, stuck runs, provider failures, worker availability, DB/Re
 
 ## 13. Technology rationale and deployment
 
-| Technology | Rationale | Revisit trigger |
-| --- | --- | --- |
-| NestJS/TypeScript | Modules, validation, shared contracts | Existing stack/team dictates otherwise |
-| TypeScript runtime | Reuse contracts and integrations | Specialized workflows demand another runtime |
-| Next.js | Productive task/streaming/artifact UI | Native desktop need dominates |
-| Postgres/pgvector | Transactions plus initial retrieval | Measured scale/query limits |
-| Redis/BullMQ | Simple TypeScript queue | Durable timer/branching needs |
-| Python/FastAPI | Document/OCR ecosystem | Processing needs change |
-| Docker | Portable execution packaging | Hostile code needs stronger isolation |
-| MCP behind registry | Interoperable integration | Wrap with stricter contracts as needed |
-| OTel + Langfuse | Service and LLM observability | Compliance/cost requires alternatives |
+| Technology          | Rationale                             | Revisit trigger                              |
+| ------------------- | ------------------------------------- | -------------------------------------------- |
+| NestJS/TypeScript   | Modules, validation, shared contracts | Existing stack/team dictates otherwise       |
+| TypeScript runtime  | Reuse contracts and integrations      | Specialized workflows demand another runtime |
+| Next.js             | Productive task/streaming/artifact UI | Native desktop need dominates                |
+| Postgres/pgvector   | Transactions plus initial retrieval   | Measured scale/query limits                  |
+| Redis/BullMQ        | Simple TypeScript queue               | Durable timer/branching needs                |
+| Python/FastAPI      | Document/OCR ecosystem                | Processing needs change                      |
+| Docker              | Portable execution packaging          | Hostile code needs stronger isolation        |
+| MCP behind registry | Interoperable integration             | Wrap with stricter contracts as needed       |
+| OTel + Langfuse     | Service and LLM observability         | Compliance/cost requires alternatives        |
 
 **Development:** Docker Compose with Postgres/pgvector, Redis, object-store emulator, API, UI, processor, OTel, optional Langfuse, worker; daemon as local process.
 
@@ -329,18 +346,18 @@ Dashboards: queue age, stuck runs, provider failures, worker availability, DB/Re
 
 ## 14. Risks
 
-| Risk | Mitigation |
-| --- | --- |
-| Platform scope delays value | Ship coding and research profiles on shared runtime; defer advanced planners |
-| Injection causes unsafe action | Capabilities, isolation, egress limits, approvals, adversarial evaluation |
-| Daemon becomes remote shell | Narrow protocol, outbound pairing, folder allowlist, revocation |
-| Queue duplicates/stalls | Postgres source, outbox, idempotency, lease reconciliation |
-| Stale/private memory | Explicit promotion, scope, provenance, expiry/deletion |
-| Provider drift/lock-in | Adapters, capability map, pinned configs, regression evaluation |
-| Unbounded cost | Per-run budgets, concurrency caps, alerts, hard stops |
-| False citations | Segment provenance, timestamps, citation validation, visible sources |
-| Container weakness | Restrict exposure; upgrade to microVM/managed sandbox before hostile use |
-| Telemetry leaks data | Redaction, minimized capture, retention and access control |
+| Risk                           | Mitigation                                                                   |
+| ------------------------------ | ---------------------------------------------------------------------------- |
+| Platform scope delays value    | Ship coding and research profiles on shared runtime; defer advanced planners |
+| Injection causes unsafe action | Capabilities, isolation, egress limits, approvals, adversarial evaluation    |
+| Daemon becomes remote shell    | Narrow protocol, outbound pairing, folder allowlist, revocation              |
+| Queue duplicates/stalls        | Postgres source, outbox, idempotency, lease reconciliation                   |
+| Stale/private memory           | Explicit promotion, scope, provenance, expiry/deletion                       |
+| Provider drift/lock-in         | Adapters, capability map, pinned configs, regression evaluation              |
+| Unbounded cost                 | Per-run budgets, concurrency caps, alerts, hard stops                        |
+| False citations                | Segment provenance, timestamps, citation validation, visible sources         |
+| Container weakness             | Restrict exposure; upgrade to microVM/managed sandbox before hostile use     |
+| Telemetry leaks data           | Redaction, minimized capture, retention and access control                   |
 
 ## 15. Implementation roadmap and acceptance
 

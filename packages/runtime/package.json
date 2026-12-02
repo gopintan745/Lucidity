@@ -2,6 +2,12 @@
   "name": "@lucidity-runtime/runtime",
   "private": true,
   "type": "module",
-  "scripts": { "build": "tsc -p tsconfig.json", "test": "echo no-tests", "lint": "echo no-lint" },
-  "dependencies": { "@lucidity-runtime/contracts": "workspace:*" }
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "echo no-tests",
+    "lint": "echo no-lint"
+  },
+  "dependencies": {
+    "@lucidity-runtime/contracts": "workspace:*"
+  }
 }

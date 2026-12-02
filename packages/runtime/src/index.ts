@@ -15,11 +15,30 @@ export interface RuntimeDependencies {
   artifacts: ArtifactStore;
 }
 
-export interface ModelGateway { complete(request: unknown): Promise<unknown>; }
-export interface ToolExecutor { invoke(toolId: string, input: unknown): Promise<unknown>; }
-export interface ContextProvider { assemble(input: RunInput): Promise<unknown>; }
-export interface PolicyEngine { authorize(action: unknown): Promise<'allow' | 'deny' | 'approval_required'>; }
-export interface EventPublisher { publish(event: unknown): Promise<void>; }
-export interface ArtifactStore { put(data: unknown): Promise<string>; }
-export interface RunCheckpoint { runId: string; step: number; state: Record<string, unknown>; }
-export interface RunResult { status: 'succeeded' | 'failed' | 'cancelled'; output?: unknown; }
+export interface ModelGateway {
+  complete(request: unknown): Promise<unknown>;
+}
+export interface ToolExecutor {
+  invoke(toolId: string, input: unknown): Promise<unknown>;
+}
+export interface ContextProvider {
+  assemble(input: RunInput): Promise<unknown>;
+}
+export interface PolicyEngine {
+  authorize(action: unknown): Promise<'allow' | 'deny' | 'approval_required'>;
+}
+export interface EventPublisher {
+  publish(event: unknown): Promise<void>;
+}
+export interface ArtifactStore {
+  put(data: unknown): Promise<string>;
+}
+export interface RunCheckpoint {
+  runId: string;
+  step: number;
+  state: Record<string, unknown>;
+}
+export interface RunResult {
+  status: 'succeeded' | 'failed' | 'cancelled';
+  output?: unknown;
+}
