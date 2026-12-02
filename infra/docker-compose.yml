@@ -23,16 +23,19 @@ services:
       timeout: 3s
       retries: 10
 
-  minio:
-    image: quay.io/minio/minio:RELEASE.2025-09-06T17-38-46Z
-    command: server /data --console-address ":9001"
+  garage:
+    image: dxflrs/garage:v2.6.0
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
     environment:
-      MINIO_ROOT_USER: minio
-      MINIO_ROOT_PASSWORD: minio-password
-    ports: ["9000:9000", "9001:9001"]
-    volumes: ["object-data:/data"]
+      GARAGE_DEFAULT_ACCESS_KEY: ${OBJECT_STORE_ACCESS_KEY:-agent-runtime}
+      GARAGE_DEFAULT_SECRET_KEY: ${OBJECT_STORE_SECRET_KEY:-change-me-object-secret}
+      GARAGE_DEFAULT_BUCKET: ${OBJECT_STORE_BUCKET:-agent-artifacts}
+    ports: ["3900:3900", "3903:3903"]
+    volumes:
+      - ./garage/garage.toml:/etc/garage.toml:ro
+      - garage-data:/var/lib/garage
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD", "/garage", "status"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -40,4 +43,4 @@ services:
 
 volumes:
   postgres-data:
-  object-data:
+  garage-data:
