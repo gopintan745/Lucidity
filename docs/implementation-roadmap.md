@@ -138,7 +138,15 @@ Task notation: `ID (dependencies; priority; size)`. Priority: P0 blocks the firs
 | M1-08 | Shared error cases → define typed retryability, safe message, correlation metadata → API/runtime do not parse error text               | M1-01; P1; XS             |
 | M1-09 | Contract examples → add JSON Schema/TS parity fixtures for task, event, tool, worker, approval → malformed and valid samples           | M1-02–08; P0; S           |
 
-**Tests/manual:** transition table property/unit tests; schema positive/negative fixtures; compatibility test requiring explicit protocol/schema version handling. **Debug checkpoint:** compare serialized fixture to schema before inspecting consumers. **Failure modes:** circular package imports, `any` in public DTOs, non-versioned event changes, oversized unbounded payloads. **Gate:** downstream packages consume contracts without copying types; transition and schema checks pass.
+**Test setup:** contract tests live under `packages/contracts/test`, use Node's built-in test runner, and import only the built package output. Run them with `pnpm --filter @lucidity-runtime/contracts test` or as part of `pnpm test`. The test suite is staged with the roadmap: M1-01/M1-02 have executable helper and transition cases now; M1-03–M1-08 add focused contract tests as each DTO exists; M1-09 adds the JSON Schema/TypeScript parity fixture suite.
+
+**Test cases:** transition table property/unit tests must cover every documented legal edge, every terminal-state rejection, and stable invalid-transition errors. Each schema contract requires positive and negative fixtures, including missing required fields, invalid branded values, unbounded data, and unsupported versions. Compatibility tests must reject absent or unsupported protocol/schema versions and accept only explicitly supported versions. Contract tests must not require PostgreSQL, Redis, Garage, or neighboring packages.
+
+**Manual checkpoint:** from a clean checkout, run `pnpm install --frozen-lockfile`, `pnpm --filter @lucidity-runtime/contracts test`, `pnpm format:check`, `pnpm lint`, and `pnpm typecheck`. Inspect the generated contract package output, verify a legal task/run transition, verify an invalid transition is rejected, and confirm the fixture set contains no credentials or unbounded payloads. Record the exact package/tool versions if a failure occurs.
+
+**Debug checkpoint:** verify Node/pnpm versions and the lockfile before inspecting test output; inspect the contracts package build output before inspecting consumers; compare serialized fixtures to their schema before debugging downstream code; for a lifecycle failure, compare the requested edge against the transition table before inspecting callers. Check for circular imports, `any` in public DTOs, missing protocol/schema versions, and oversized payloads.
+
+**Failure modes:** circular package imports, `any` in public DTOs, non-versioned event changes, oversized unbounded payloads, tests importing source through an application alias, and lifecycle tests that cover only happy paths. **Gate:** downstream packages consume contracts without copying types; transition, schema, fixture, and compatibility checks pass.
 
 ### M2 — PostgreSQL persistence, Prisma, and outbox
 

@@ -16,7 +16,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "echo no-tests",
+    "test": "npm run build && node --test test/ids.test.mjs test/lifecycle.test.mjs",
     "lint": "echo no-lint"
   }
 }
