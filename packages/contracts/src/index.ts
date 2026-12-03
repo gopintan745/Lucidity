@@ -1,15 +1,8 @@
 export * from './ids/index.js';
+export * from './run/index.js';
+export * from './tasks/index.js';
 
 export type Placement = 'local' | 'cloud' | 'hybrid';
-export type RunStatus =
-  | 'queued'
-  | 'leased'
-  | 'running'
-  | 'awaiting_approval'
-  | 'succeeded'
-  | 'failed'
-  | 'cancelled'
-  | 'expired';
 
 export interface RunInput {
   taskId: string;
