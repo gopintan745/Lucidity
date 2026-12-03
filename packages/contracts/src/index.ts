@@ -1,27 +1,15 @@
+import type { PolicySnapshot, RunInput } from './run/index.js';
+
 export * from './ids/index.js';
+export * from './model/index.js';
 export * from './run/index.js';
 export * from './tasks/index.js';
 
 export type Placement = 'local' | 'cloud' | 'hybrid';
 
-export interface RunInput {
-  taskId: string;
-  runId: string;
-  workspaceId: string;
-  agentVersion: string;
-  userMessage: string;
-  placement: Placement;
-  limits: {
-    maxSteps: number;
-    maxWallTimeSeconds: number;
-    maxToolCalls: number;
-    maxTokens?: number;
-  };
-}
-
 export interface JobEnvelope extends RunInput {
   attempt: number;
-  policySnapshot: Record<string, unknown>;
+  policySnapshot: PolicySnapshot;
   capabilityScope: string[];
   artifactRefs: string[];
   deadline: string;
