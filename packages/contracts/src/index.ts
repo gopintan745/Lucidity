@@ -1,6 +1,7 @@
 import type { PolicySnapshot, RunInput } from './run/index.js';
 
 export * from './ids/index.js';
+export * from './event/index.js';
 export * from './model/index.js';
 export * from './run/index.js';
 export * from './tasks/index.js';
