@@ -1,5 +1,6 @@
 export * from './ids/index.js';
 export * from './approval/index.js';
+export * from './error/index.js';
 export * from './event/index.js';
 export * from './model/index.js';
 export * from './run/index.js';
