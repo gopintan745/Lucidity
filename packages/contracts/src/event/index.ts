@@ -2,6 +2,17 @@ import type { UUID, UtcTimestamp } from '../ids/index.js';
 import { isUuid, isUtcTimestamp } from '../ids/index.js';
 import type { JsonValue } from '../run/index.js';
 
+export const RUNTIME_EVENT_MAX_BYTES = 65_536;
+
+export const EVENT_JSON_LIMITS = Object.freeze({
+  maxDepth: 12,
+  maxStringBytes: 32 * 1024,
+  maxKeyBytes: 1024,
+  maxArrayLength: 1_000,
+  maxObjectKeys: 100,
+  maxNodes: 20_000,
+});
+
 export type EventType =
   | 'task.created'
   | 'run.queued'
@@ -40,24 +51,95 @@ export interface EventEnvelope<T extends JsonValue = JsonValue> {
 }
 
 function isJsonValue(value: unknown): value is JsonValue {
-  if (
-    value === null ||
-    typeof value === 'boolean' ||
-    (typeof value === 'number' && Number.isFinite(value)) ||
-    typeof value === 'string'
-  ) {
+  const seen = new Set<object>();
+  let nodes = 0;
+
+  function visit(current: unknown, depth: number): current is JsonValue {
+    nodes += 1;
+
+    if (nodes > EVENT_JSON_LIMITS.maxNodes || depth > EVENT_JSON_LIMITS.maxDepth) {
+      return false;
+    }
+
+    if (current === null || typeof current === 'boolean') {
+      return true;
+    }
+
+    if (typeof current === 'number') {
+      return Number.isFinite(current);
+    }
+
+    if (typeof current === 'string') {
+      return new TextEncoder().encode(current).byteLength <= EVENT_JSON_LIMITS.maxStringBytes;
+    }
+
+    if (typeof current !== 'object' || seen.has(current)) {
+      return false;
+    }
+
+    seen.add(current);
+
+    if (Array.isArray(current)) {
+      if (
+        Object.getPrototypeOf(current) !== Array.prototype ||
+        Reflect.ownKeys(current).some((key) => key !== 'length' && typeof key !== 'string') ||
+        Object.keys(current).length !== current.length ||
+        current.length > EVENT_JSON_LIMITS.maxArrayLength
+      ) {
+        return false;
+      }
+
+      for (let index = 0; index < current.length; index += 1) {
+        const descriptor = Object.getOwnPropertyDescriptor(current, String(index));
+
+        if (!descriptor || !('value' in descriptor) || !visit(descriptor.value, depth + 1)) {
+          return false;
+        }
+      }
+
+      return true;
+    }
+
+    if (
+      Object.getPrototypeOf(current) !== Object.prototype &&
+      Object.getPrototypeOf(current) !== null
+    ) {
+      return false;
+    }
+
+    const keys = Reflect.ownKeys(current);
+
+    if (
+      keys.length > EVENT_JSON_LIMITS.maxObjectKeys ||
+      keys.some((key) => typeof key !== 'string')
+    ) {
+      return false;
+    }
+
+    for (const key of keys) {
+      if (typeof key !== 'string') {
+        return false;
+      }
+
+      if (new TextEncoder().encode(key).byteLength > EVENT_JSON_LIMITS.maxKeyBytes) {
+        return false;
+      }
+
+      const descriptor = Object.getOwnPropertyDescriptor(current, key);
+
+      if (!descriptor || !('value' in descriptor) || !visit(descriptor.value, depth + 1)) {
+        return false;
+      }
+    }
+
     return true;
   }
 
-  if (Array.isArray(value)) {
-    return value.every(isJsonValue);
-  }
+  return visit(value, 0);
+}
 
-  if (typeof value === 'object') {
-    return Object.values(value).every(isJsonValue);
-  }
-
-  return false;
+function serializedByteLength(value: string): number {
+  return new TextEncoder().encode(value).byteLength;
 }
 
 export function isEventEnvelope(value: unknown): value is EventEnvelope {
@@ -100,7 +182,15 @@ export function serializeEvent<T extends JsonValue>(event: EventEnvelope<T>): st
     throw new TypeError('Invalid event envelope');
   }
 
-  return JSON.stringify(event);
+  const serialized = JSON.stringify(event);
+
+  if (serializedByteLength(serialized) > RUNTIME_EVENT_MAX_BYTES) {
+    throw new RangeError(
+      `PAYLOAD_TOO_LARGE: runtime event exceeds ${RUNTIME_EVENT_MAX_BYTES} UTF-8 bytes`,
+    );
+  }
+
+  return serialized;
 }
 
 export function deserializeEvent<T extends JsonValue>(serialized: string): EventEnvelope<T> {
