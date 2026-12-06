@@ -5,6 +5,7 @@ export * from './event/index.js';
 export * from './model/index.js';
 export * from './run/index.js';
 export * from './tasks/index.js';
+export * from './tool/index.js';
 
 export type Placement = 'local' | 'cloud' | 'hybrid';
 
