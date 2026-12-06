@@ -1,23 +1,12 @@
-import type { PolicySnapshot, RunInput } from './run/index.js';
-
 export * from './ids/index.js';
 export * from './event/index.js';
 export * from './model/index.js';
 export * from './run/index.js';
 export * from './tasks/index.js';
 export * from './tool/index.js';
+export * from './worker/index.js';
 
 export type Placement = 'local' | 'cloud' | 'hybrid';
-
-export interface JobEnvelope extends RunInput {
-  attempt: number;
-  policySnapshot: PolicySnapshot;
-  capabilityScope: string[];
-  artifactRefs: string[];
-  deadline: string;
-  eventCursor?: string;
-  protocolVersion: 1;
-}
 
 export interface RuntimeEvent {
   id: string;
