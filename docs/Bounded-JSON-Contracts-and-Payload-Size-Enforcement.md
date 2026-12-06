@@ -45,16 +45,16 @@ These checks do not replace authentication, authorization, policy evaluation, ra
 
 Sizes below are decimal byte caps on the UTF-8 JSON representation for the named logical payload, unless the transport-specific note says otherwise. They are initial configurable defaults; deployments may lower or raise them within a separately configured system ceiling. A category must not raise its limit above the relevant hard ceiling.
 
-| Category | Initial default maximum | Typical enforcement point |
-| --- | ---: | --- |
-| API request | 256 KB (262,144 bytes) | HTTP body reader, then shared validation |
-| API response | 512 KB (524,288 bytes) | Response encoder before headers/body are committed |
-| Tool input | 128 KB (131,072 bytes) | Runtime dispatch and tool adapter boundary |
-| Tool output | 256 KB (262,144 bytes) | Tool adapter return boundary before reuse/persistence |
-| Runtime event | 64 KB (65,536 bytes) | Event publisher and event-store write |
-| Agent definition | 64 KB (65,536 bytes) | Publish/import and load-from-storage paths |
-| Memory record | 32 KB (32,768 bytes) | Memory create/update and retrieval hydration |
-| Approval payload | 16 KB (16,384 bytes) | Approval creation, decision, and event boundaries |
+| Category         | Initial default maximum | Typical enforcement point                             |
+| ---------------- | ----------------------: | ----------------------------------------------------- |
+| API request      |  256 KB (262,144 bytes) | HTTP body reader, then shared validation              |
+| API response     |  512 KB (524,288 bytes) | Response encoder before headers/body are committed    |
+| Tool input       |  128 KB (131,072 bytes) | Runtime dispatch and tool adapter boundary            |
+| Tool output      |  256 KB (262,144 bytes) | Tool adapter return boundary before reuse/persistence |
+| Runtime event    |    64 KB (65,536 bytes) | Event publisher and event-store write                 |
+| Agent definition |    64 KB (65,536 bytes) | Publish/import and load-from-storage paths            |
+| Memory record    |    32 KB (32,768 bytes) | Memory create/update and retrieval hydration          |
+| Approval payload |    16 KB (16,384 bytes) | Approval creation, decision, and event boundaries     |
 
 For categories without a dedicated row, apply the closest governing envelope limit and a domain-specific limit where necessary. For example, a worker message uses its protocol envelope cap and the nested payload cap; a checkpoint uses the configured checkpoint cap and generic structural rules. Nested component limits do not permit the containing envelope to exceed its own limit.
 
@@ -62,13 +62,13 @@ For categories without a dedicated row, apply the closest governing envelope lim
 
 These are initial configurable defaults for a generic bounded JSON value. Apply stricter domain-specific limits where appropriate.
 
-| Constraint | Initial default | Definition |
-| --- | ---: | --- |
-| Maximum nesting depth | 12 | Root value has depth 0; each array/object child adds 1 |
-| Maximum string size | 32 KiB (32,768 UTF-8 bytes) | Per string value; keys should also have a smaller explicit policy limit |
-| Maximum array length | 1,000 elements | Per array |
-| Maximum object properties | 100 keys | Per object, counting own enumerable string-keyed data properties |
-| Maximum total serialized size | 256 KiB (262,144 bytes) | Generic default; category cap may be lower or higher within hard ceiling |
+| Constraint                    |             Initial default | Definition                                                               |
+| ----------------------------- | --------------------------: | ------------------------------------------------------------------------ |
+| Maximum nesting depth         |                          12 | Root value has depth 0; each array/object child adds 1                   |
+| Maximum string size           | 32 KiB (32,768 UTF-8 bytes) | Per string value; keys should also have a smaller explicit policy limit  |
+| Maximum array length          |              1,000 elements | Per array                                                                |
+| Maximum object properties     |                    100 keys | Per object, counting own enumerable string-keyed data properties         |
+| Maximum total serialized size |     256 KiB (262,144 bytes) | Generic default; category cap may be lower or higher within hard ceiling |
 
 The 32 KiB string limit does not implicitly permit a 32 KiB object key. Define a separate `maxKeyBytes` (initial default 1 KiB) and reject keys that exceed it. Implementations must also cap aggregate node/property visits and validation time to bound pathological structures beyond these per-node limits.
 
@@ -185,13 +185,13 @@ Reference validation rules for ordinary data descriptors may look like this, but
 
 ```typescript
 function assertFiniteJsonNumber(value: number): void {
-  if (!Number.isFinite(value)) throw new ContractError("JSON_INVALID_NUMBER");
+  if (!Number.isFinite(value)) throw new ContractError('JSON_INVALID_NUMBER');
 }
 
 function assertJsonString(value: string, maxBytes: number): void {
   // For already bounded strings. A streaming encoder is preferable for large inputs.
   if (new TextEncoder().encode(value).byteLength > maxBytes) {
-    throw new ContractError("JSON_STRING_TOO_LARGE");
+    throw new ContractError('JSON_STRING_TOO_LARGE');
   }
 }
 ```
@@ -218,11 +218,13 @@ Structural JSON validity and byte bounds do not validate domain meaning. Apply a
 Zod example:
 
 ```typescript
-const ToolEnvelope = z.object({
-  schemaVersion: z.literal(1),
-  toolId: z.string().min(1).max(128),
-  input: z.record(z.string(), z.unknown()),
-}).strict();
+const ToolEnvelope = z
+  .object({
+    schemaVersion: z.literal(1),
+    toolId: z.string().min(1).max(128),
+    input: z.record(z.string(), z.unknown()),
+  })
+  .strict();
 
 const parsed = ToolEnvelope.safeParse(boundedValue);
 if (!parsed.success) throw mapSchemaError(parsed.error);
@@ -232,19 +234,19 @@ The schema library is an additional check, not a replacement for pre-parse byte 
 
 ## 8. Enforcement by boundary
 
-| Boundary | Required enforcement |
-| --- | --- |
-| API ingress | Compressed/decompressed body caps; content-type/encoding checks; bounded JSON parse; structural + endpoint schema validation; auth/rate limits |
-| API egress | Validate response DTO; bounded UTF-8 encoder before committing response; omit or reference large content |
-| Model request/response | Bound prompt/request envelopes and provider output; provider token limits are separate; validate structured output before runtime use |
-| Tool dispatch | Validate tool ID/version and input schema; category byte cap before call; authorization and approval checks remain separate |
-| Tool result | Bound/normalize returned value immediately; reject invalid output before another model step or persistence |
-| Runtime event | Validate event schema/version and event-size cap before publish and again at durable consumer boundary |
-| Worker queue/protocol | Bound message frame and envelope; validate identity, protocol version, lease/fencing token, and nested data limits |
-| Agent definition | Validate at publish, import, load, and version migration; enforce immutable published version and 64 KB default |
-| Persistence/checkpoint | Serialize bounded immutable snapshot before transaction; verify on read/hydration; do not trust historical rows blindly |
-| Memory | Apply 32 KB record cap, schema, sensitivity/provenance rules; bound retrieval result count and aggregate response bytes |
-| Approval | Bind compact bounded action digest/summary; keep arbitrary document/tool data referenced, not embedded |
+| Boundary               | Required enforcement                                                                                                                           |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| API ingress            | Compressed/decompressed body caps; content-type/encoding checks; bounded JSON parse; structural + endpoint schema validation; auth/rate limits |
+| API egress             | Validate response DTO; bounded UTF-8 encoder before committing response; omit or reference large content                                       |
+| Model request/response | Bound prompt/request envelopes and provider output; provider token limits are separate; validate structured output before runtime use          |
+| Tool dispatch          | Validate tool ID/version and input schema; category byte cap before call; authorization and approval checks remain separate                    |
+| Tool result            | Bound/normalize returned value immediately; reject invalid output before another model step or persistence                                     |
+| Runtime event          | Validate event schema/version and event-size cap before publish and again at durable consumer boundary                                         |
+| Worker queue/protocol  | Bound message frame and envelope; validate identity, protocol version, lease/fencing token, and nested data limits                             |
+| Agent definition       | Validate at publish, import, load, and version migration; enforce immutable published version and 64 KB default                                |
+| Persistence/checkpoint | Serialize bounded immutable snapshot before transaction; verify on read/hydration; do not trust historical rows blindly                        |
+| Memory                 | Apply 32 KB record cap, schema, sensitivity/provenance rules; bound retrieval result count and aggregate response bytes                        |
+| Approval               | Bind compact bounded action digest/summary; keep arbitrary document/tool data referenced, not embedded                                         |
 
 Enforce close to both ends of queues and persistence. Producer-only validation is insufficient because older versions, manual writes, migrations, or corrupted data can exist. A consumer that rejects invalid stored data should quarantine/report it without leaking its contents.
 
@@ -254,8 +256,8 @@ For Express-backed NestJS, configure body parsing before controllers and account
 
 ```typescript
 const app = await NestFactory.create(AppModule, { bodyParser: false });
-app.use(express.json({ limit: "256kb", strict: true }));
-app.use(express.urlencoded({ extended: false, limit: "32kb" }));
+app.use(express.json({ limit: '256kb', strict: true }));
+app.use(express.urlencoded({ extended: false, limit: '32kb' }));
 ```
 
 This parser limit is a transport/body buffering protection; it is not the UTF-8 canonical serialized JSON limit and may be configured in different units/semantics by the library. Confirm whether compressed bodies are inflated before the limit is enforced in the actual deployed stack. Add an outer streaming byte counter or gateway limit where necessary, and separately bound decompression. For Fastify or another Nest adapter, use that adapter's supported body-limit mechanism. Map parser/body-limit failures to a stable error response without returning parser internals or request content.
@@ -280,16 +282,16 @@ References must be tenant/workspace/run scoped and authorized at fetch time. Avo
 
 Use stable machine-readable codes. Error responses should contain a request/correlation ID, safe title, retryability, and optional field path (sanitized); never include the raw payload or secret values.
 
-| Error code family | Meaning | Typical HTTP mapping |
-| --- | --- | ---: |
-| `PAYLOAD_TOO_LARGE` | Body or logical JSON bytes exceed configured category cap | 413 |
-| `JSON_MALFORMED` | Invalid JSON syntax or invalid encoding | 400 |
-| `JSON_UNSAFE_VALUE` | Unsupported type, accessors, cycle, sparse array, non-finite number | 400 for ingress; 422 for generated/internal value |
-| `JSON_LIMIT_EXCEEDED` | Depth, string, array, key, node, or aggregate structural limit | 413 (or 422 for generated value) |
-| `SCHEMA_INVALID` | Parsed value fails endpoint/domain schema | 422 |
-| `SCHEMA_VERSION_UNSUPPORTED` | Contract version not supported | 400 or 409 depending on negotiation |
-| `CONTENT_ENCODING_UNSUPPORTED` | Unsupported or malformed encoding | 415 |
-| `INTERNAL_CONTRACT_VIOLATION` | Trusted internal component emitted invalid data | 500; alert and quarantine as applicable |
+| Error code family              | Meaning                                                             |                              Typical HTTP mapping |
+| ------------------------------ | ------------------------------------------------------------------- | ------------------------------------------------: |
+| `PAYLOAD_TOO_LARGE`            | Body or logical JSON bytes exceed configured category cap           |                                               413 |
+| `JSON_MALFORMED`               | Invalid JSON syntax or invalid encoding                             |                                               400 |
+| `JSON_UNSAFE_VALUE`            | Unsupported type, accessors, cycle, sparse array, non-finite number | 400 for ingress; 422 for generated/internal value |
+| `JSON_LIMIT_EXCEEDED`          | Depth, string, array, key, node, or aggregate structural limit      |                  413 (or 422 for generated value) |
+| `SCHEMA_INVALID`               | Parsed value fails endpoint/domain schema                           |                                               422 |
+| `SCHEMA_VERSION_UNSUPPORTED`   | Contract version not supported                                      |               400 or 409 depending on negotiation |
+| `CONTENT_ENCODING_UNSUPPORTED` | Unsupported or malformed encoding                                   |                                               415 |
+| `INTERNAL_CONTRACT_VIOLATION`  | Trusted internal component emitted invalid data                     |           500; alert and quarantine as applicable |
 
 Use RFC 9457-style problem details or the existing API error envelope. The HTTP status is a transport concern; internal event/tool/worker errors should preserve stable codes without pretending to be HTTP errors. Do not retry deterministic contract violations automatically.
 
@@ -312,27 +314,27 @@ Never use user IDs, artifact IDs, arbitrary error messages, or schema field valu
 
 Tests should cover shared codec behavior and each integration boundary. Test exact cap and cap-plus-one for both raw/decompressed body bytes and canonical UTF-8 JSON bytes.
 
-| Case | Expected behavior |
-| --- | --- |
-| Empty, null, boolean, finite number, ordinary strings/objects | Accept if schema and limits permit |
-| Exact total byte limit / one byte above | Accept exact; reject above without unbounded allocation |
-| ASCII vs multibyte Unicode (emoji, combining marks, CJK) | Count actual UTF-8 serialized bytes, not UTF-16 code units or characters |
-| Escaped quotes, backslashes, control chars | Count encoded JSON representation including escape expansion |
-| Malformed JSON, invalid UTF-8/encoding | Reject before runtime; safe error only |
-| Depth 12 and depth 13 | Accept/reject according to root-depth convention |
-| String/key exact limit and one byte above | Correct UTF-8 limit behavior |
-| Array 1,000/1,001 and object 100/101 keys | Correct boundary behavior |
-| Too many total nodes/properties | Reject within bounded CPU/time budget |
-| Circular and repeated references | Reject consistently |
-| Getter/accessor that throws or mutates | Never execute for parsed JSON; arbitrary input path rejects safely where determinable |
-| Proxy traps throwing or changing descriptors | Reject on inspection error; document that hostile proxies require isolation |
-| `NaN`, `Infinity`, `-Infinity`, `BigInt`, `undefined`, symbols, functions | Reject; no silent coercion |
-| Sparse arrays, extra array props, `toJSON`, class instances, Date/Map/Set | Reject or require explicit adapter |
-| Mutation between validation and serialization | Impossible through immutable normalized snapshot or detected before use |
-| Gzip/brotli expansion, chunked body, missing Content-Length | Decompressed and streaming limits still apply |
-| Oversized API response/tool output/event/checkpoint | Rejected before publication/commit; no partial success |
-| Schema extra field, bad version, invalid discriminated union | Stable schema/version error |
-| Error/log inspection | No payload contents, secrets, or high-cardinality metric labels |
+| Case                                                                      | Expected behavior                                                                     |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Empty, null, boolean, finite number, ordinary strings/objects             | Accept if schema and limits permit                                                    |
+| Exact total byte limit / one byte above                                   | Accept exact; reject above without unbounded allocation                               |
+| ASCII vs multibyte Unicode (emoji, combining marks, CJK)                  | Count actual UTF-8 serialized bytes, not UTF-16 code units or characters              |
+| Escaped quotes, backslashes, control chars                                | Count encoded JSON representation including escape expansion                          |
+| Malformed JSON, invalid UTF-8/encoding                                    | Reject before runtime; safe error only                                                |
+| Depth 12 and depth 13                                                     | Accept/reject according to root-depth convention                                      |
+| String/key exact limit and one byte above                                 | Correct UTF-8 limit behavior                                                          |
+| Array 1,000/1,001 and object 100/101 keys                                 | Correct boundary behavior                                                             |
+| Too many total nodes/properties                                           | Reject within bounded CPU/time budget                                                 |
+| Circular and repeated references                                          | Reject consistently                                                                   |
+| Getter/accessor that throws or mutates                                    | Never execute for parsed JSON; arbitrary input path rejects safely where determinable |
+| Proxy traps throwing or changing descriptors                              | Reject on inspection error; document that hostile proxies require isolation           |
+| `NaN`, `Infinity`, `-Infinity`, `BigInt`, `undefined`, symbols, functions | Reject; no silent coercion                                                            |
+| Sparse arrays, extra array props, `toJSON`, class instances, Date/Map/Set | Reject or require explicit adapter                                                    |
+| Mutation between validation and serialization                             | Impossible through immutable normalized snapshot or detected before use               |
+| Gzip/brotli expansion, chunked body, missing Content-Length               | Decompressed and streaming limits still apply                                         |
+| Oversized API response/tool output/event/checkpoint                       | Rejected before publication/commit; no partial success                                |
+| Schema extra field, bad version, invalid discriminated union              | Stable schema/version error                                                           |
+| Error/log inspection                                                      | No payload contents, secrets, or high-cardinality metric labels                       |
 
 Fuzz the parser/normalizer/encoder with bounded generated inputs. Performance tests should confirm work is proportional to accepted input size and that early rejection stops counting/encoding promptly. Do not assert safety only from unit tests; verify the deployed HTTP adapter and compression configuration.
 
@@ -340,20 +342,20 @@ Fuzz the parser/normalizer/encoder with bounded generated inputs. Performance te
 
 Each task is scoped to one reviewable change. Shared package paths are illustrative; align them to the repository layout.
 
-| ID | Task | Acceptance criteria |
-| --- | --- | --- |
-| JSON-001 | Define versioned limit configuration and hard ceilings | All category and structural defaults are centralized, immutable per run, validated at startup, and cannot be raised above deployment ceilings. |
-| JSON-002 | Define JSON-safe data model and error taxonomy | Types and stable error codes cover malformed, unsafe, structural, byte, schema, and internal contract failures; no payload values appear in errors. |
-| JSON-003 | Implement bounded inbound byte reader | Counts decompressed bytes incrementally, handles chunked/missing length, aborts above cap, and separates compressed/decompressed accounting. |
-| JSON-004 | Implement bounded parse and structural validator | Enforces depth, strings, keys, arrays, object keys, nodes, and safe value rules; documents parser resource limitations and proxy boundary. |
-| JSON-005 | Implement normalization and immutable snapshot | Produces a controlled JSON tree, rejects unsupported descriptors/identity/array forms, avoids getters/custom serialization hooks, and closes validation/serialization TOCTOU gaps. |
-| JSON-006 | Implement bounded UTF-8 encoder | Counts exact compact JSON UTF-8 output incrementally and stops above limit without first allocating an unbounded serialized string. |
-| JSON-007 | Integrate Zod/JSON Schema validation | Versioned schemas run after bounded parse and before side effects; issue count and error output are capped/redacted. |
-| JSON-008 | Add API ingress and egress enforcement | Deployed Nest adapter rejects oversized bodies and responses; compression behavior is verified and failures map to stable codes. |
-| JSON-009 | Enforce model, tool, event, and worker boundaries | Inputs/outputs/messages use category limits and schemas at producer and consumer sides; invalid values cannot progress to next step. |
-| JSON-010 | Enforce definition, persistence, checkpoint, and memory boundaries | Writes are pre-validated/pre-encoded; reads revalidate legacy/stored data; invalid records are safely quarantined or rejected. |
-| JSON-011 | Add artifact references and bounded pagination/streaming | Large content uses authorized references or streams with per-page/frame and aggregate budgets, backpressure, and cancellation. |
-| JSON-012 | Add test, observability, and rollout gates | Boundary/fuzz/integration tests cover the matrix; metrics/logging are content-safe; compatibility and rollback plan is documented. |
+| ID       | Task                                                               | Acceptance criteria                                                                                                                                                                |
+| -------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JSON-001 | Define versioned limit configuration and hard ceilings             | All category and structural defaults are centralized, immutable per run, validated at startup, and cannot be raised above deployment ceilings.                                     |
+| JSON-002 | Define JSON-safe data model and error taxonomy                     | Types and stable error codes cover malformed, unsafe, structural, byte, schema, and internal contract failures; no payload values appear in errors.                                |
+| JSON-003 | Implement bounded inbound byte reader                              | Counts decompressed bytes incrementally, handles chunked/missing length, aborts above cap, and separates compressed/decompressed accounting.                                       |
+| JSON-004 | Implement bounded parse and structural validator                   | Enforces depth, strings, keys, arrays, object keys, nodes, and safe value rules; documents parser resource limitations and proxy boundary.                                         |
+| JSON-005 | Implement normalization and immutable snapshot                     | Produces a controlled JSON tree, rejects unsupported descriptors/identity/array forms, avoids getters/custom serialization hooks, and closes validation/serialization TOCTOU gaps. |
+| JSON-006 | Implement bounded UTF-8 encoder                                    | Counts exact compact JSON UTF-8 output incrementally and stops above limit without first allocating an unbounded serialized string.                                                |
+| JSON-007 | Integrate Zod/JSON Schema validation                               | Versioned schemas run after bounded parse and before side effects; issue count and error output are capped/redacted.                                                               |
+| JSON-008 | Add API ingress and egress enforcement                             | Deployed Nest adapter rejects oversized bodies and responses; compression behavior is verified and failures map to stable codes.                                                   |
+| JSON-009 | Enforce model, tool, event, and worker boundaries                  | Inputs/outputs/messages use category limits and schemas at producer and consumer sides; invalid values cannot progress to next step.                                               |
+| JSON-010 | Enforce definition, persistence, checkpoint, and memory boundaries | Writes are pre-validated/pre-encoded; reads revalidate legacy/stored data; invalid records are safely quarantined or rejected.                                                     |
+| JSON-011 | Add artifact references and bounded pagination/streaming           | Large content uses authorized references or streams with per-page/frame and aggregate budgets, backpressure, and cancellation.                                                     |
+| JSON-012 | Add test, observability, and rollout gates                         | Boundary/fuzz/integration tests cover the matrix; metrics/logging are content-safe; compatibility and rollback plan is documented.                                                 |
 
 Recommended order: JSON-001–006 establish the codec; JSON-007–008 establish API behavior; JSON-009–011 integrate runtime boundaries; JSON-012 adds cross-boundary verification and rollout gates. Small task PRs should record the changed boundary and tests/verification performed.
 
