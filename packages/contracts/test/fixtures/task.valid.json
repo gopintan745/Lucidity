@@ -1,0 +1,12 @@
+{
+  "projectId": "00000000-0000-0000-0000-000000000101",
+  "agent": {
+    "id": "00000000-0000-0000-0000-000000000102",
+    "version": "agent-1.0.0"
+  },
+  "objective": "Summarize the supplied documents",
+  "placement": "local",
+  "inputArtifactIds": ["00000000-0000-0000-0000-000000000103"],
+  "idempotencyKey": "task-fixture-001",
+  "metadata": { "source": "fixture" }
+}

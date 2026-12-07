@@ -1,0 +1,14 @@
+{
+  "id": "00000000-0000-0000-0000-000000000111",
+  "type": "run.started",
+  "schemaVersion": 1,
+  "aggregate": {
+    "type": "run",
+    "id": "00000000-0000-0000-0000-000000000112",
+    "sequence": 1
+  },
+  "occurredAt": "2026-12-07T12:00:00.000Z",
+  "tenantId": "00000000-0000-0000-0000-000000000113",
+  "traceId": "trace-fixture-001",
+  "data": { "placement": "local" }
+}

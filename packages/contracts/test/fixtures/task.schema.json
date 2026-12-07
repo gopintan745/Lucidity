@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "lucidity/task-create-input.schema.json",
+  "title": "CreateTaskInput",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["agent", "objective", "idempotencyKey"],
+  "properties": {
+    "projectId": { "type": "string", "format": "uuid" },
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "objective": { "type": "string", "minLength": 1 },
+    "placement": { "enum": ["local", "cloud", "hybrid"] },
+    "inputArtifactIds": {
+      "type": "array",
+      "items": { "type": "string", "format": "uuid" }
+    },
+    "idempotencyKey": { "type": "string", "minLength": 1 },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    }
+  }
+}

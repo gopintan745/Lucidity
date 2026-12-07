@@ -1,0 +1,20 @@
+{
+  "protocolVersion": 1,
+  "taskId": "00000000-0000-0000-0000-000000000121",
+  "runId": "00000000-0000-0000-0000-000000000122",
+  "workspaceId": "00000000-0000-0000-0000-000000000123",
+  "agentVersion": "agent-1.0.0",
+  "userMessage": "Run the task",
+  "placement": "local",
+  "limits": { "maxSteps": 5, "maxToolCalls": 10, "timeoutMs": 30000, "maxRetries": 1 },
+  "resolvedProfile": {},
+  "attempt": 1,
+  "leaseId": "00000000-0000-0000-0000-000000000124",
+  "leaseExpiresAt": "2026-12-07T12:30:00.000Z",
+  "fencingToken": 7,
+  "policyVersion": "policy-1.0.0",
+  "policySnapshot": { "version": "policy-1.0.0", "rules": {} },
+  "capabilityScope": ["documents.read"],
+  "artifactRefs": ["artifact:input-1"],
+  "deadline": "2026-12-07T13:00:00.000Z"
+}

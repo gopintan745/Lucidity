@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "lucidity/worker-job-envelope.schema.json",
+  "title": "JobEnvelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocolVersion",
+    "taskId",
+    "runId",
+    "workspaceId",
+    "attempt",
+    "leaseId",
+    "leaseExpiresAt",
+    "fencingToken",
+    "policyVersion",
+    "policySnapshot",
+    "capabilityScope",
+    "artifactRefs",
+    "deadline"
+  ],
+  "properties": {
+    "protocolVersion": { "const": 1 },
+    "taskId": { "type": "string", "format": "uuid" },
+    "runId": { "type": "string", "format": "uuid" },
+    "workspaceId": { "type": "string", "format": "uuid" },
+    "agentVersion": { "type": "string", "minLength": 1 },
+    "userMessage": { "type": "string" },
+    "placement": { "enum": ["local", "cloud", "hybrid"] },
+    "limits": { "type": "object" },
+    "resolvedProfile": { "type": "object" },
+    "attempt": { "type": "integer", "minimum": 1 },
+    "leaseId": { "type": "string", "format": "uuid" },
+    "leaseExpiresAt": { "type": "string", "format": "date-time" },
+    "fencingToken": { "type": "integer", "minimum": 1 },
+    "policyVersion": { "type": "string", "minLength": 1 },
+    "policySnapshot": { "type": "object" },
+    "capabilityScope": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "artifactRefs": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "deadline": { "type": "string", "format": "date-time" },
+    "eventCursor": { "type": "string" }
+  }
+}

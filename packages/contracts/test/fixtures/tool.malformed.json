@@ -1,0 +1,13 @@
+{
+  "id": "",
+  "name": "Document summarizer",
+  "version": "",
+  "description": "",
+  "inputSchema": null,
+  "outputSchema": null,
+  "requiredCapabilities": [""],
+  "placement": "remote",
+  "risk": "critical",
+  "timeoutMs": 0,
+  "idempotent": "yes"
+}

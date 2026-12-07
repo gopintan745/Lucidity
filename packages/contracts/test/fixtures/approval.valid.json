@@ -1,0 +1,10 @@
+{
+  "runId": "00000000-0000-0000-0000-000000000131",
+  "stepId": "00000000-0000-0000-0000-000000000132",
+  "action": "workspace.delete",
+  "summary": "Delete generated workspace output",
+  "risk": "high",
+  "actionDigest": "sha256:action-001",
+  "policyVersion": "policy-1.0.0",
+  "expiresAt": "2026-12-07T13:00:00.000Z"
+}

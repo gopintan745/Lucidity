@@ -1,0 +1,13 @@
+{
+  "id": "documents.summarize",
+  "name": "Document summarizer",
+  "version": "1.0.0",
+  "description": "Summarizes a bounded document reference.",
+  "inputSchema": { "type": "object", "required": ["artifactId"] },
+  "outputSchema": { "type": "object", "required": ["summary"] },
+  "requiredCapabilities": ["documents.read"],
+  "placement": "local",
+  "risk": "low",
+  "timeoutMs": 30000,
+  "idempotent": true
+}

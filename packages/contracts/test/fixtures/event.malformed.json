@@ -1,0 +1,8 @@
+{
+  "id": "not-a-uuid",
+  "type": "run.started",
+  "schemaVersion": 0,
+  "aggregate": { "type": "run", "sequence": 0 },
+  "occurredAt": "2026-12-07T12:00:00+00:00",
+  "data": { "callback": "not-a-schema-safe-value" }
+}

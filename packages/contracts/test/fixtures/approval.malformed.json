@@ -1,0 +1,9 @@
+{
+  "runId": "not-a-uuid",
+  "action": "",
+  "summary": "",
+  "risk": "critical",
+  "actionDigest": "",
+  "policyVersion": "",
+  "expiresAt": "not-a-timestamp"
+}

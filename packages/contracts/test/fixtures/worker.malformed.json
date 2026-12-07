@@ -1,0 +1,15 @@
+{
+  "protocolVersion": 2,
+  "taskId": "not-a-uuid",
+  "runId": "00000000-0000-0000-0000-000000000122",
+  "workspaceId": "00000000-0000-0000-0000-000000000123",
+  "attempt": 0,
+  "leaseId": "00000000-0000-0000-0000-000000000124",
+  "leaseExpiresAt": "not-a-timestamp",
+  "fencingToken": 0,
+  "policyVersion": "",
+  "policySnapshot": {},
+  "capabilityScope": [""],
+  "artifactRefs": [],
+  "deadline": "not-a-timestamp"
+}
