@@ -20,6 +20,16 @@ CREATE TYPE run_status AS ENUM (
   'cancelled',
   'expired'
 );
+CREATE TYPE step_kind AS ENUM ('model', 'tool', 'approval', 'backend', 'evaluation');
+CREATE TYPE step_status AS ENUM (
+  'pending',
+  'running',
+  'waiting_approval',
+  'succeeded',
+  'failed',
+  'skipped',
+  'cancelled'
+);
 
 CREATE TABLE tenants (
   id UUID PRIMARY KEY,
@@ -136,6 +146,41 @@ BEFORE UPDATE ON runs
 FOR EACH ROW
 EXECUTE FUNCTION prevent_run_identity_update();
 
+CREATE TABLE run_steps (
+  id UUID PRIMARY KEY,
+  tenant_id UUID NOT NULL,
+  workspace_id UUID NOT NULL,
+  run_id UUID NOT NULL,
+  sequence INTEGER NOT NULL CHECK (sequence > 0),
+  attempt INTEGER NOT NULL DEFAULT 1 CHECK (attempt > 0),
+  kind step_kind NOT NULL,
+  status step_status NOT NULL DEFAULT 'pending',
+  input_ref TEXT CHECK (input_ref IS NULL OR length(input_ref) > 0),
+  output_ref TEXT CHECK (output_ref IS NULL OR length(output_ref) > 0),
+  input_hash BYTEA,
+  output_hash BYTEA,
+  started_at TIMESTAMPTZ(3),
+  ended_at TIMESTAMPTZ(3),
+  error JSONB,
+  FOREIGN KEY (tenant_id, workspace_id, run_id)
+    REFERENCES runs(tenant_id, workspace_id, id) ON DELETE RESTRICT,
+  UNIQUE (run_id, sequence, attempt)
+);
+
+CREATE TABLE run_checkpoints (
+  id UUID PRIMARY KEY,
+  tenant_id UUID NOT NULL,
+  workspace_id UUID NOT NULL,
+  run_id UUID NOT NULL,
+  version INTEGER NOT NULL CHECK (version > 0),
+  step INTEGER NOT NULL CHECK (step >= 0),
+  content_ref TEXT NOT NULL CHECK (length(content_ref) > 0),
+  content_hash BYTEA NOT NULL CHECK (octet_length(content_hash) > 0),
+  created_at TIMESTAMPTZ(3) NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id, workspace_id, run_id)
+    REFERENCES runs(tenant_id, workspace_id, id) ON DELETE RESTRICT
+);
+
 CREATE TABLE run_events (
   id UUID PRIMARY KEY,
   tenant_id UUID NOT NULL,
@@ -195,5 +240,9 @@ CREATE INDEX runs_workspace_status_idx
 CREATE UNIQUE INDEX runs_one_nonterminal_per_task_idx
   ON runs(task_id)
   WHERE status IN ('queued', 'provisioning', 'running', 'waiting_approval', 'paused');
+CREATE INDEX run_steps_run_sequence_idx
+  ON run_steps(run_id, sequence);
+CREATE INDEX run_checkpoints_run_created_idx
+  ON run_checkpoints(run_id, created_at DESC);
 CREATE INDEX run_events_workspace_run_sequence_idx
   ON run_events(workspace_id, run_id, sequence);

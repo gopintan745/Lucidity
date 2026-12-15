@@ -120,3 +120,33 @@ test('run events reject updates and deletes', () => {
   assert.match(migration, /BEFORE TRUNCATE ON run_events/);
   assert.match(migration, /RAISE EXCEPTION 'run events are append-only'/);
 });
+
+test('run steps persist ordered attempts and content references', () => {
+  assert.match(migration, /CREATE TYPE step_kind AS ENUM/);
+  assert.match(migration, /CREATE TYPE step_status AS ENUM/);
+  assert.match(migration, /CREATE TABLE run_steps \([\s\S]*input_ref TEXT[\s\S]*output_ref TEXT/);
+  assert.match(migration, /UNIQUE \(run_id, sequence, attempt\)/);
+  assert.match(
+    migration,
+    /FOREIGN KEY \(tenant_id, workspace_id, run_id\)\s+REFERENCES runs\(tenant_id, workspace_id, id\)/,
+  );
+  assert.match(schema, /model RunStep \{/);
+  assert.match(schema, /@@unique\(\[runId, sequence, attempt\]\)/);
+  assert.match(schema, /@@index\(\[runId, sequence\]\)/);
+});
+
+test('checkpoints are versioned, content-addressed references loadable by run', () => {
+  assert.match(
+    migration,
+    /CREATE TABLE run_checkpoints \([\s\S]*version INTEGER NOT NULL CHECK \(version > 0\)[\s\S]*step INTEGER NOT NULL CHECK \(step >= 0\)[\s\S]*content_ref TEXT NOT NULL[\s\S]*content_hash BYTEA NOT NULL/,
+  );
+  assert.match(
+    migration,
+    /CREATE INDEX run_checkpoints_run_created_idx\s+ON run_checkpoints\(run_id, created_at DESC\)/,
+  );
+  assert.match(schema, /model RunCheckpoint \{/);
+  assert.match(schema, /version\s+Int/);
+  assert.match(schema, /step\s+Int/);
+  assert.match(schema, /contentRef\s+String\s+@map\("content_ref"\)/);
+  assert.match(schema, /checkpoints\s+RunCheckpoint\[\]/);
+});

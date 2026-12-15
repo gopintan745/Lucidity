@@ -40,6 +40,28 @@ enum RunStatus {
   @@map("run_status")
 }
 
+enum StepKind {
+  MODEL      @map("model")
+  TOOL       @map("tool")
+  APPROVAL   @map("approval")
+  BACKEND    @map("backend")
+  EVALUATION @map("evaluation")
+
+  @@map("step_kind")
+}
+
+enum StepStatus {
+  PENDING          @map("pending")
+  RUNNING          @map("running")
+  WAITING_APPROVAL @map("waiting_approval")
+  SUCCEEDED        @map("succeeded")
+  FAILED           @map("failed")
+  SKIPPED          @map("skipped")
+  CANCELLED        @map("cancelled")
+
+  @@map("step_status")
+}
+
 model Tenant {
   id          String      @id @default(uuid()) @db.Uuid
   slug        String      @unique
@@ -111,26 +133,67 @@ model Task {
 }
 
 model Run {
-  id             String     @id @default(uuid()) @db.Uuid
-  tenantId       String     @map("tenant_id") @db.Uuid
-  workspaceId    String     @map("workspace_id") @db.Uuid
-  workspace      Workspace  @relation(fields: [tenantId, workspaceId], references: [tenantId, id], onDelete: Restrict)
-  taskId         String     @map("task_id") @db.Uuid
-  task           Task       @relation(fields: [tenantId, workspaceId, taskId], references: [tenantId, workspaceId, id], onDelete: Restrict)
+  id             String          @id @default(uuid()) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  workspaceId    String          @map("workspace_id") @db.Uuid
+  workspace      Workspace       @relation(fields: [tenantId, workspaceId], references: [tenantId, id], onDelete: Restrict)
+  taskId         String          @map("task_id") @db.Uuid
+  task           Task            @relation(fields: [tenantId, workspaceId, taskId], references: [tenantId, workspaceId, id], onDelete: Restrict)
   attempt        Int
-  status         RunStatus  @default(QUEUED)
+  status         RunStatus       @default(QUEUED)
   placement      Placement
-  agentVersion   String     @map("agent_version")
-  policySnapshot Json       @map("policy_snapshot")
+  agentVersion   String          @map("agent_version")
+  policySnapshot Json            @map("policy_snapshot")
+  steps          RunStep[]
+  checkpoints    RunCheckpoint[]
   events         RunEvent[]
-  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  startedAt      DateTime?  @map("started_at") @db.Timestamptz(3)
-  endedAt        DateTime?  @map("ended_at") @db.Timestamptz(3)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  startedAt      DateTime?       @map("started_at") @db.Timestamptz(3)
+  endedAt        DateTime?       @map("ended_at") @db.Timestamptz(3)
 
   @@unique([taskId, attempt])
   @@unique([tenantId, workspaceId, id])
   @@index([workspaceId, status, createdAt])
   @@map("runs")
+}
+
+model RunStep {
+  id          String     @id @default(uuid()) @db.Uuid
+  tenantId    String     @map("tenant_id") @db.Uuid
+  workspaceId String     @map("workspace_id") @db.Uuid
+  runId       String     @map("run_id") @db.Uuid
+  run         Run        @relation(fields: [tenantId, workspaceId, runId], references: [tenantId, workspaceId, id], onDelete: Restrict)
+  sequence    Int
+  attempt     Int        @default(1)
+  kind        StepKind
+  status      StepStatus @default(PENDING)
+  inputRef    String?    @map("input_ref")
+  outputRef   String?    @map("output_ref")
+  inputHash   Bytes?     @map("input_hash")
+  outputHash  Bytes?     @map("output_hash")
+  startedAt   DateTime?  @map("started_at") @db.Timestamptz(3)
+  endedAt     DateTime?  @map("ended_at") @db.Timestamptz(3)
+  error       Json?
+
+  @@unique([runId, sequence, attempt])
+  @@index([runId, sequence])
+  @@map("run_steps")
+}
+
+model RunCheckpoint {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  workspaceId String   @map("workspace_id") @db.Uuid
+  runId       String   @map("run_id") @db.Uuid
+  run         Run      @relation(fields: [tenantId, workspaceId, runId], references: [tenantId, workspaceId, id], onDelete: Restrict)
+  version     Int
+  step        Int
+  contentRef  String   @map("content_ref")
+  contentHash Bytes    @map("content_hash")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([runId, createdAt(sort: Desc)])
+  @@map("run_checkpoints")
 }
 
 model RunEvent {
