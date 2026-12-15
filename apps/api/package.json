@@ -8,6 +8,10 @@
     "dev": "node --watch dist/main.js"
   },
   "devDependencies": {
-    "@types/node": "22.20.7"
+    "@types/node": "22.20.7",
+    "prisma": "6.19.0"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.0"
   }
 }
