@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Placement {
+  LOCAL
+  CLOUD
+  HYBRID
+}
+
+model Tenant {
+  id          String      @id @default(uuid()) @db.Uuid
+  slug        String      @unique
+  displayName String      @map("display_name")
+  workspaces  Workspace[]
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("tenants")
+}
+
+model Workspace {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  tenant           Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  name             String
+  residencyRegion  String    @default("local") @map("residency_region")
+  defaultPlacement Placement @default(LOCAL) @map("default_placement")
+  projects         Project[]
+  tasks            Task[]
+  runs             Run[]
+  runEvents        RunEvent[]
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("workspaces")
+}
+
+model Project {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [tenantId, workspaceId], references: [tenantId, id], onDelete: Restrict)
+  slug        String
+  name        String
+  tasks       Task[]
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, workspaceId, id])
+  @@unique([workspaceId, slug])
+  @@index([workspaceId, createdAt(sort: Desc)])
+  @@map("projects")
+}
+
+model Task {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  workspaceId    String    @map("workspace_id") @db.Uuid
+  workspace      Workspace @relation(fields: [tenantId, workspaceId], references: [tenantId, id], onDelete: Restrict)
+  projectId      String?   @map("project_id") @db.Uuid
+  project        Project?  @relation(fields: [tenantId, workspaceId, projectId], references: [tenantId, workspaceId, id], onDelete: Restrict)
+  createdBy      String    @map("created_by") @db.Uuid
+  idempotencyKey String?   @map("idempotency_key")
+  profileId      String    @map("profile_id")
+  userMessage    String    @map("user_message")
+  placement      Placement
+  status         String    @default("queued")
+  runs           Run[]
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, workspaceId, id])
+  @@unique([tenantId, createdBy, idempotencyKey])
+  @@index([workspaceId, status, updatedAt(sort: Desc)])
+  @@map("tasks")
+}
+
+model Run {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  workspaceId    String    @map("workspace_id") @db.Uuid
+  workspace      Workspace @relation(fields: [tenantId, workspaceId], references: [tenantId, id], onDelete: Restrict)
+  taskId         String    @map("task_id") @db.Uuid
+  task           Task      @relation(fields: [tenantId, workspaceId, taskId], references: [tenantId, workspaceId, id], onDelete: Restrict)
+  sequence       Int
+  status         String    @default("queued")
+  placement      Placement
+  agentVersion   String    @map("agent_version")
+  policySnapshot Json      @map("policy_snapshot")
+  events         RunEvent[]
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  startedAt      DateTime? @map("started_at") @db.Timestamptz(3)
+  endedAt        DateTime? @map("ended_at") @db.Timestamptz(3)
+
+  @@unique([taskId, sequence])
+  @@unique([tenantId, workspaceId, id])
+  @@index([workspaceId, status, createdAt])
+  @@map("runs")
+}
+
+model RunEvent {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  workspaceId String    @map("workspace_id") @db.Uuid
+  workspace   Workspace @relation(fields: [tenantId, workspaceId], references: [tenantId, id], onDelete: Restrict)
+  runId       String    @map("run_id") @db.Uuid
+  run         Run       @relation(fields: [tenantId, workspaceId, runId], references: [tenantId, workspaceId, id], onDelete: Restrict)
+  sequence    BigInt
+  type        String
+  data        Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([runId, sequence])
+  @@index([workspaceId, runId, sequence])
+  @@map("run_events")
+}
