@@ -222,13 +222,17 @@ EXECUTE FUNCTION prevent_run_event_mutation();
 CREATE TABLE outbox_events (
   id UUID PRIMARY KEY,
   tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
-  aggregate_type TEXT NOT NULL,
+  aggregate_type TEXT NOT NULL CHECK (length(aggregate_type) > 0),
   aggregate_id UUID NOT NULL,
-  type TEXT NOT NULL,
-  payload JSONB NOT NULL,
+  aggregate_sequence BIGINT NOT NULL CHECK (aggregate_sequence > 0),
+  event_type TEXT NOT NULL CHECK (length(event_type) > 0),
+  schema_version INTEGER NOT NULL CHECK (schema_version > 0),
+  payload JSONB NOT NULL CHECK (octet_length(payload::text) <= 65536),
   published_at TIMESTAMPTZ(3),
-  attempts INTEGER NOT NULL DEFAULT 0,
-  created_at TIMESTAMPTZ(3) NOT NULL DEFAULT now()
+  attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  last_error TEXT,
+  created_at TIMESTAMPTZ(3) NOT NULL DEFAULT now(),
+  UNIQUE (aggregate_type, aggregate_id, aggregate_sequence)
 );
 
 CREATE INDEX tasks_workspace_status_idx
@@ -246,3 +250,6 @@ CREATE INDEX run_checkpoints_run_created_idx
   ON run_checkpoints(run_id, created_at DESC);
 CREATE INDEX run_events_workspace_run_sequence_idx
   ON run_events(workspace_id, run_id, sequence);
+CREATE INDEX outbox_events_unpublished_idx
+  ON outbox_events(created_at)
+  WHERE published_at IS NULL;

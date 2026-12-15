@@ -150,3 +150,15 @@ test('checkpoints are versioned, content-addressed references loadable by run', 
   assert.match(schema, /contentRef\s+String\s+@map\("content_ref"\)/);
   assert.match(schema, /checkpoints\s+RunCheckpoint\[\]/);
 });
+
+test('outbox dispatch intents are uniquely ordered and efficiently claimable', () => {
+  assert.match(migration, /aggregate_sequence BIGINT NOT NULL CHECK \(aggregate_sequence > 0\)/);
+  assert.match(migration, /UNIQUE \(aggregate_type, aggregate_id, aggregate_sequence\)/);
+  assert.match(
+    migration,
+    /CREATE INDEX outbox_events_unpublished_idx\s+ON outbox_events\(created_at\)\s+WHERE published_at IS NULL/,
+  );
+  assert.match(schema, /model OutboxEvent \{/);
+  assert.match(schema, /aggregateSequence BigInt\s+@map\("aggregate_sequence"\)/);
+  assert.match(schema, /@@unique\(\[aggregateType, aggregateId, aggregateSequence\]\)/);
+});
