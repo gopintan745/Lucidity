@@ -48,3 +48,39 @@ test('Prisma models expose the same ownership chain', () => {
     /workspace\s+Workspace\s+@relation\(fields: \[tenantId, workspaceId\], references: \[tenantId, id\]/,
   );
 });
+
+test('task and run statuses match the M1 contracts', () => {
+  assert.match(
+    migration,
+    /CREATE TYPE task_status AS ENUM \([\s\S]*'waiting_approval'[\s\S]*'cancelled'/,
+  );
+  assert.match(
+    migration,
+    /CREATE TYPE run_status AS ENUM \([\s\S]*'provisioning'[\s\S]*'paused'[\s\S]*'expired'/,
+  );
+  assert.match(schema, /enum TaskStatus \{[\s\S]*@@map\("task_status"\)/);
+  assert.match(schema, /enum RunStatus \{[\s\S]*@@map\("run_status"\)/);
+  assert.match(schema, /status\s+TaskStatus\s+@default\(QUEUED\)/);
+  assert.match(schema, /status\s+RunStatus\s+@default\(QUEUED\)/);
+});
+
+test('run attempt and placement are constrained and indexed', () => {
+  assert.match(migration, /attempt INTEGER NOT NULL CHECK \(attempt > 0\)/);
+  assert.match(migration, /UNIQUE \(task_id, attempt\)/);
+  assert.match(migration, /CREATE UNIQUE INDEX runs_one_nonterminal_per_task_idx/);
+  assert.match(
+    migration,
+    /ON runs\(task_id\)\s+WHERE status IN \('queued', 'provisioning', 'running', 'waiting_approval', 'paused'\)/,
+  );
+  assert.match(schema, /attempt\s+Int/);
+  assert.match(schema, /@@unique\(\[taskId, attempt\]\)/);
+});
+
+test('run identity fields cannot be changed after creation', () => {
+  assert.match(migration, /CREATE TRIGGER runs_immutable_identity/);
+  assert.match(
+    migration,
+    /NEW\.attempt,[\s\S]*NEW\.placement,[\s\S]*NEW\.agent_version,[\s\S]*NEW\.policy_snapshot/,
+  );
+  assert.match(migration, /RAISE EXCEPTION 'run attempt identity is immutable'/);
+});

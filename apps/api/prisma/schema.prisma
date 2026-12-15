@@ -8,9 +8,36 @@ datasource db {
 }
 
 enum Placement {
-  LOCAL
-  CLOUD
-  HYBRID
+  LOCAL  @map("local")
+  CLOUD  @map("cloud")
+  HYBRID @map("hybrid")
+
+  @@map("placement")
+}
+
+enum TaskStatus {
+  QUEUED           @map("queued")
+  ACTIVE           @map("active")
+  WAITING_APPROVAL @map("waiting_approval")
+  SUCCEEDED        @map("succeeded")
+  FAILED           @map("failed")
+  CANCELLED        @map("cancelled")
+
+  @@map("task_status")
+}
+
+enum RunStatus {
+  QUEUED           @map("queued")
+  PROVISIONING     @map("provisioning")
+  RUNNING          @map("running")
+  WAITING_APPROVAL @map("waiting_approval")
+  PAUSED           @map("paused")
+  SUCCEEDED        @map("succeeded")
+  FAILED           @map("failed")
+  CANCELLED        @map("cancelled")
+  EXPIRED          @map("expired")
+
+  @@map("run_status")
 }
 
 model Tenant {
@@ -25,18 +52,18 @@ model Tenant {
 }
 
 model Workspace {
-  id               String    @id @default(uuid()) @db.Uuid
-  tenantId         String    @map("tenant_id") @db.Uuid
-  tenant           Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  id               String     @id @default(uuid()) @db.Uuid
+  tenantId         String     @map("tenant_id") @db.Uuid
+  tenant           Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   name             String
-  residencyRegion  String    @default("local") @map("residency_region")
-  defaultPlacement Placement @default(LOCAL) @map("default_placement")
+  residencyRegion  String     @default("local") @map("residency_region")
+  defaultPlacement Placement  @default(LOCAL) @map("default_placement")
   projects         Project[]
   tasks            Task[]
   runs             Run[]
   runEvents        RunEvent[]
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -61,21 +88,21 @@ model Project {
 }
 
 model Task {
-  id             String    @id @default(uuid()) @db.Uuid
-  tenantId       String    @map("tenant_id") @db.Uuid
-  workspaceId    String    @map("workspace_id") @db.Uuid
-  workspace      Workspace @relation(fields: [tenantId, workspaceId], references: [tenantId, id], onDelete: Restrict)
-  projectId      String?   @map("project_id") @db.Uuid
-  project        Project?  @relation(fields: [tenantId, workspaceId, projectId], references: [tenantId, workspaceId, id], onDelete: Restrict)
-  createdBy      String    @map("created_by") @db.Uuid
-  idempotencyKey String?   @map("idempotency_key")
-  profileId      String    @map("profile_id")
-  userMessage    String    @map("user_message")
+  id             String     @id @default(uuid()) @db.Uuid
+  tenantId       String     @map("tenant_id") @db.Uuid
+  workspaceId    String     @map("workspace_id") @db.Uuid
+  workspace      Workspace  @relation(fields: [tenantId, workspaceId], references: [tenantId, id], onDelete: Restrict)
+  projectId      String?    @map("project_id") @db.Uuid
+  project        Project?   @relation(fields: [tenantId, workspaceId, projectId], references: [tenantId, workspaceId, id], onDelete: Restrict)
+  createdBy      String     @map("created_by") @db.Uuid
+  idempotencyKey String?    @map("idempotency_key")
+  profileId      String     @map("profile_id")
+  userMessage    String     @map("user_message")
   placement      Placement
-  status         String    @default("queued")
+  status         TaskStatus @default(QUEUED)
   runs           Run[]
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([tenantId, workspaceId, id])
   @@unique([tenantId, createdBy, idempotencyKey])
@@ -84,23 +111,23 @@ model Task {
 }
 
 model Run {
-  id             String    @id @default(uuid()) @db.Uuid
-  tenantId       String    @map("tenant_id") @db.Uuid
-  workspaceId    String    @map("workspace_id") @db.Uuid
-  workspace      Workspace @relation(fields: [tenantId, workspaceId], references: [tenantId, id], onDelete: Restrict)
-  taskId         String    @map("task_id") @db.Uuid
-  task           Task      @relation(fields: [tenantId, workspaceId, taskId], references: [tenantId, workspaceId, id], onDelete: Restrict)
-  sequence       Int
-  status         String    @default("queued")
+  id             String     @id @default(uuid()) @db.Uuid
+  tenantId       String     @map("tenant_id") @db.Uuid
+  workspaceId    String     @map("workspace_id") @db.Uuid
+  workspace      Workspace  @relation(fields: [tenantId, workspaceId], references: [tenantId, id], onDelete: Restrict)
+  taskId         String     @map("task_id") @db.Uuid
+  task           Task       @relation(fields: [tenantId, workspaceId, taskId], references: [tenantId, workspaceId, id], onDelete: Restrict)
+  attempt        Int
+  status         RunStatus  @default(QUEUED)
   placement      Placement
-  agentVersion   String    @map("agent_version")
-  policySnapshot Json      @map("policy_snapshot")
+  agentVersion   String     @map("agent_version")
+  policySnapshot Json       @map("policy_snapshot")
   events         RunEvent[]
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  startedAt      DateTime? @map("started_at") @db.Timestamptz(3)
-  endedAt        DateTime? @map("ended_at") @db.Timestamptz(3)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  startedAt      DateTime?  @map("started_at") @db.Timestamptz(3)
+  endedAt        DateTime?  @map("ended_at") @db.Timestamptz(3)
 
-  @@unique([taskId, sequence])
+  @@unique([taskId, attempt])
   @@unique([tenantId, workspaceId, id])
   @@index([workspaceId, status, createdAt])
   @@map("runs")

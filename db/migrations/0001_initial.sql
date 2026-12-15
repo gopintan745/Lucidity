@@ -1,5 +1,26 @@
 CREATE EXTENSION IF NOT EXISTS vector;
 
+CREATE TYPE placement AS ENUM ('local', 'cloud', 'hybrid');
+CREATE TYPE task_status AS ENUM (
+  'queued',
+  'active',
+  'waiting_approval',
+  'succeeded',
+  'failed',
+  'cancelled'
+);
+CREATE TYPE run_status AS ENUM (
+  'queued',
+  'provisioning',
+  'running',
+  'waiting_approval',
+  'paused',
+  'succeeded',
+  'failed',
+  'cancelled',
+  'expired'
+);
+
 CREATE TABLE tenants (
   id UUID PRIMARY KEY,
   slug TEXT NOT NULL UNIQUE,
@@ -13,8 +34,7 @@ CREATE TABLE workspaces (
   tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
   name TEXT NOT NULL,
   residency_region TEXT NOT NULL DEFAULT 'local',
-  default_placement TEXT NOT NULL DEFAULT 'local'
-    CHECK (default_placement IN ('local', 'cloud', 'hybrid')),
+  default_placement placement NOT NULL DEFAULT 'local',
   created_at TIMESTAMPTZ(3) NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ(3) NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, id),
@@ -44,8 +64,8 @@ CREATE TABLE tasks (
   idempotency_key TEXT,
   profile_id TEXT NOT NULL,
   user_message TEXT NOT NULL,
-  placement TEXT NOT NULL CHECK (placement IN ('local', 'cloud', 'hybrid')),
-  status TEXT NOT NULL DEFAULT 'queued',
+  placement placement NOT NULL,
+  status task_status NOT NULL DEFAULT 'queued',
   created_at TIMESTAMPTZ(3) NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ(3) NOT NULL DEFAULT now(),
   FOREIGN KEY (tenant_id, workspace_id)
@@ -61,9 +81,9 @@ CREATE TABLE runs (
   tenant_id UUID NOT NULL,
   workspace_id UUID NOT NULL,
   task_id UUID NOT NULL,
-  sequence INTEGER NOT NULL,
-  status TEXT NOT NULL DEFAULT 'queued',
-  placement TEXT NOT NULL CHECK (placement IN ('local', 'cloud', 'hybrid')),
+  attempt INTEGER NOT NULL CHECK (attempt > 0),
+  status run_status NOT NULL DEFAULT 'queued',
+  placement placement NOT NULL,
   agent_version TEXT NOT NULL,
   policy_snapshot JSONB NOT NULL,
   created_at TIMESTAMPTZ(3) NOT NULL DEFAULT now(),
@@ -73,9 +93,48 @@ CREATE TABLE runs (
     REFERENCES workspaces(tenant_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id, workspace_id, task_id)
     REFERENCES tasks(tenant_id, workspace_id, id) ON DELETE RESTRICT,
-  UNIQUE (task_id, sequence),
+  UNIQUE (task_id, attempt),
   UNIQUE (tenant_id, workspace_id, id)
 );
+
+CREATE FUNCTION prevent_run_identity_update()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF ROW(
+    NEW.id,
+    NEW.tenant_id,
+    NEW.workspace_id,
+    NEW.task_id,
+    NEW.attempt,
+    NEW.placement,
+    NEW.agent_version,
+    NEW.policy_snapshot,
+    NEW.created_at
+  ) IS DISTINCT FROM ROW(
+    OLD.id,
+    OLD.tenant_id,
+    OLD.workspace_id,
+    OLD.task_id,
+    OLD.attempt,
+    OLD.placement,
+    OLD.agent_version,
+    OLD.policy_snapshot,
+    OLD.created_at
+  ) THEN
+    RAISE EXCEPTION 'run attempt identity is immutable'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER runs_immutable_identity
+BEFORE UPDATE ON runs
+FOR EACH ROW
+EXECUTE FUNCTION prevent_run_identity_update();
 
 CREATE TABLE run_events (
   id UUID PRIMARY KEY,
@@ -107,7 +166,12 @@ CREATE TABLE outbox_events (
 
 CREATE INDEX tasks_workspace_status_idx
   ON tasks(workspace_id, status, updated_at DESC);
+CREATE INDEX tasks_workspace_created_idx
+  ON tasks(workspace_id, created_at DESC);
 CREATE INDEX runs_workspace_status_idx
   ON runs(workspace_id, status, created_at);
+CREATE UNIQUE INDEX runs_one_nonterminal_per_task_idx
+  ON runs(task_id)
+  WHERE status IN ('queued', 'provisioning', 'running', 'waiting_approval', 'paused');
 CREATE INDEX run_events_workspace_run_sequence_idx
   ON run_events(workspace_id, run_id, sequence);
