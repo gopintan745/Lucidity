@@ -84,3 +84,39 @@ test('run identity fields cannot be changed after creation', () => {
   );
   assert.match(migration, /RAISE EXCEPTION 'run attempt identity is immutable'/);
 });
+
+test('run events persist the versioned event envelope with bounded data', () => {
+  for (const field of [
+    'tenantId',
+    'workspaceId',
+    'runId',
+    'sequence',
+    'type',
+    'schemaVersion',
+    'occurredAt',
+    'traceId',
+    'data',
+  ]) {
+    assert.match(schema, new RegExp(`\\b${field}\\b`));
+  }
+  assert.match(migration, /schema_version INTEGER NOT NULL CHECK \(schema_version > 0\)/);
+  assert.match(migration, /occurred_at TIMESTAMPTZ\(3\) NOT NULL/);
+  assert.match(migration, /trace_id TEXT NOT NULL CHECK \(length\(trace_id\) > 0\)/);
+  assert.match(migration, /data JSONB NOT NULL CHECK \(octet_length\(data::text\) <= 65536\)/);
+});
+
+test('run event ID and aggregate sequence are unique', () => {
+  assert.match(migration, /CREATE TABLE run_events \(\s+id UUID PRIMARY KEY/);
+  assert.match(migration, /sequence BIGINT NOT NULL CHECK \(sequence > 0\)/);
+  assert.match(migration, /UNIQUE \(run_id, sequence\)/);
+  assert.match(schema, /id\s+String\s+@id/);
+  assert.match(schema, /@@unique\(\[runId, sequence\]\)/);
+});
+
+test('run events reject updates and deletes', () => {
+  assert.match(migration, /CREATE TRIGGER run_events_append_only/);
+  assert.match(migration, /BEFORE UPDATE OR DELETE ON run_events/);
+  assert.match(migration, /CREATE TRIGGER run_events_no_truncate/);
+  assert.match(migration, /BEFORE TRUNCATE ON run_events/);
+  assert.match(migration, /RAISE EXCEPTION 'run events are append-only'/);
+});

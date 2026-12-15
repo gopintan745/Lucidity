@@ -141,16 +141,38 @@ CREATE TABLE run_events (
   tenant_id UUID NOT NULL,
   workspace_id UUID NOT NULL,
   run_id UUID NOT NULL,
-  sequence BIGINT NOT NULL,
-  type TEXT NOT NULL,
-  data JSONB NOT NULL,
-  created_at TIMESTAMPTZ(3) NOT NULL DEFAULT now(),
+  sequence BIGINT NOT NULL CHECK (sequence > 0),
+  event_type TEXT NOT NULL CHECK (length(event_type) > 0),
+  schema_version INTEGER NOT NULL CHECK (schema_version > 0),
+  occurred_at TIMESTAMPTZ(3) NOT NULL,
+  trace_id TEXT NOT NULL CHECK (length(trace_id) > 0),
+  data JSONB NOT NULL CHECK (octet_length(data::text) <= 65536),
   FOREIGN KEY (tenant_id, workspace_id)
     REFERENCES workspaces(tenant_id, id) ON DELETE RESTRICT,
   FOREIGN KEY (tenant_id, workspace_id, run_id)
     REFERENCES runs(tenant_id, workspace_id, id) ON DELETE RESTRICT,
   UNIQUE (run_id, sequence)
 );
+
+CREATE FUNCTION prevent_run_event_mutation()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'run events are append-only'
+    USING ERRCODE = 'check_violation';
+END;
+$$;
+
+CREATE TRIGGER run_events_append_only
+BEFORE UPDATE OR DELETE ON run_events
+FOR EACH ROW
+EXECUTE FUNCTION prevent_run_event_mutation();
+
+CREATE TRIGGER run_events_no_truncate
+BEFORE TRUNCATE ON run_events
+FOR EACH STATEMENT
+EXECUTE FUNCTION prevent_run_event_mutation();
 
 CREATE TABLE outbox_events (
   id UUID PRIMARY KEY,

@@ -134,16 +134,18 @@ model Run {
 }
 
 model RunEvent {
-  id          String    @id @default(uuid()) @db.Uuid
-  tenantId    String    @map("tenant_id") @db.Uuid
-  workspaceId String    @map("workspace_id") @db.Uuid
-  workspace   Workspace @relation(fields: [tenantId, workspaceId], references: [tenantId, id], onDelete: Restrict)
-  runId       String    @map("run_id") @db.Uuid
-  run         Run       @relation(fields: [tenantId, workspaceId, runId], references: [tenantId, workspaceId, id], onDelete: Restrict)
-  sequence    BigInt
-  type        String
-  data        Json
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  workspaceId   String    @map("workspace_id") @db.Uuid
+  workspace     Workspace @relation(fields: [tenantId, workspaceId], references: [tenantId, id], onDelete: Restrict)
+  runId         String    @map("run_id") @db.Uuid
+  run           Run       @relation(fields: [tenantId, workspaceId, runId], references: [tenantId, workspaceId, id], onDelete: Restrict)
+  sequence      BigInt
+  type          String    @map("event_type")
+  schemaVersion Int       @map("schema_version")
+  occurredAt    DateTime  @map("occurred_at") @db.Timestamptz(3)
+  traceId       String    @map("trace_id")
+  data          Json
 
   @@unique([runId, sequence])
   @@index([workspaceId, runId, sequence])
