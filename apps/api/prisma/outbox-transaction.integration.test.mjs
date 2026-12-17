@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
 import { PrismaClient } from '@prisma/client';
+import { OutboxRepository } from '../dist/modules/outbox/outbox.repository.js';
+import { TaskRepository } from '../dist/modules/tasks/task.repository.js';
 import { withOutboxTransaction } from '../dist/persistence/outbox-transaction.js';
 
 const prisma = new PrismaClient();
@@ -40,26 +42,25 @@ test(
     const taskId = randomUUID();
 
     try {
+      await prisma.tenant.create({
+        data: { id: tenantId, slug: tenantId, displayName: 'Outbox integration test' },
+      });
+      await prisma.workspace.create({
+        data: { id: workspaceId, tenantId, name: 'Outbox integration workspace' },
+      });
+
       const persistedTaskId = await withOutboxTransaction(
         prisma,
         outboxIntent(tenantId, taskId),
-        async (transaction) => {
-          await transaction.tenant.create({
-            data: { id: tenantId, slug: tenantId, displayName: 'Outbox integration test' },
-          });
-          await transaction.workspace.create({
-            data: { id: workspaceId, tenantId, name: 'Outbox integration workspace' },
-          });
-          const task = await transaction.task.create({
-            data: {
-              id: taskId,
-              tenantId,
-              workspaceId,
-              createdBy: randomUUID(),
-              profileId: 'test',
-              userMessage: 'transactional outbox integration test',
-              placement: 'LOCAL',
-            },
+        async ({ tasks }) => {
+          const task = await tasks.create({
+            id: taskId,
+            tenantId,
+            workspaceId,
+            createdBy: randomUUID(),
+            profileId: 'test',
+            userMessage: 'transactional outbox integration test',
+            placement: 'LOCAL',
           });
 
           return task.id;
@@ -94,37 +95,30 @@ test(
       await prisma.workspace.create({
         data: { id: workspaceId, tenantId, name: 'Outbox rollback workspace' },
       });
-      await prisma.task.create({
-        data: {
-          id: aggregateId,
-          tenantId,
-          workspaceId,
-          createdBy: randomUUID(),
-          profileId: 'test',
-          userMessage: 'existing aggregate',
-          placement: 'LOCAL',
-        },
+      await new TaskRepository(prisma).create({
+        id: aggregateId,
+        tenantId,
+        workspaceId,
+        createdBy: randomUUID(),
+        profileId: 'test',
+        userMessage: 'existing aggregate',
+        placement: 'LOCAL',
       });
 
       const duplicateIntent = outboxIntent(tenantId, aggregateId);
-      await prisma.outboxEvent.create({ data: duplicateIntent });
+      await new OutboxRepository(prisma).enqueue(duplicateIntent);
 
       await assert.rejects(
-        withOutboxTransaction(
-          prisma,
-          { ...duplicateIntent, id: randomUUID() },
-          async (transaction) =>
-            transaction.task.create({
-              data: {
-                id: rejectedTaskId,
-                tenantId,
-                workspaceId,
-                createdBy: randomUUID(),
-                profileId: 'test',
-                userMessage: 'must roll back',
-                placement: 'LOCAL',
-              },
-            }),
+        withOutboxTransaction(prisma, { ...duplicateIntent, id: randomUUID() }, async ({ tasks }) =>
+          tasks.create({
+            id: rejectedTaskId,
+            tenantId,
+            workspaceId,
+            createdBy: randomUUID(),
+            profileId: 'test',
+            userMessage: 'must roll back',
+            placement: 'LOCAL',
+          }),
         ),
         (error) => error.code === 'P2002',
       );

@@ -1,25 +1,22 @@
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 
-export type OutboxDispatchIntent = Pick<
-  Prisma.OutboxEventUncheckedCreateInput,
-  | 'id'
-  | 'tenantId'
-  | 'aggregateType'
-  | 'aggregateId'
-  | 'aggregateSequence'
-  | 'eventType'
-  | 'schemaVersion'
-  | 'payload'
->;
+import {
+  OutboxRepository,
+  type OutboxDispatchIntent,
+} from '../modules/outbox/outbox.repository.js';
+import { createModuleRepositories, type ModuleRepositories } from './repositories.js';
+
+type DomainRepositories = Pick<ModuleRepositories, 'tasks' | 'runs' | 'events'>;
 
 export function withOutboxTransaction<Result>(
   prisma: PrismaClient,
   intent: OutboxDispatchIntent,
-  persistDomainState: (transaction: Prisma.TransactionClient) => Promise<Result>,
+  persistDomainState: (repositories: DomainRepositories) => Promise<Result>,
 ): Promise<Result> {
   return prisma.$transaction(async (transaction) => {
-    const result = await persistDomainState(transaction);
-    await transaction.outboxEvent.create({ data: intent });
+    const repositories = createModuleRepositories(transaction);
+    const result = await persistDomainState(repositories);
+    await new OutboxRepository(transaction).enqueue(intent);
     return result;
   });
 }
