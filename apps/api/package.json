@@ -4,6 +4,9 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "db:migrate": "prisma migrate deploy",
+    "db:reset": "prisma migrate reset && node prisma/seed.mjs",
+    "db:seed": "node prisma/seed.mjs",
     "start": "node dist/main.js",
     "dev": "node --watch dist/main.js"
   },

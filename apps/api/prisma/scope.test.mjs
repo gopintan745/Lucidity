@@ -6,7 +6,15 @@ const migration = readFileSync(
   new URL('../../../db/migrations/0001_initial.sql', import.meta.url),
   'utf8',
 );
+const prismaMigration = readFileSync(
+  new URL('./migrations/20261217211612_initial/migration.sql', import.meta.url),
+  'utf8',
+);
 const schema = readFileSync(new URL('./schema.prisma', import.meta.url), 'utf8');
+
+test('Prisma deploy migration matches the reviewed SQL migration', () => {
+  assert.equal(prismaMigration, migration);
+});
 
 test('tenant owns workspaces and workspaces own projects', () => {
   assert.match(migration, /CREATE TABLE tenants \(/);
