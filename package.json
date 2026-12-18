@@ -13,7 +13,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.check.json --noEmit",
+    "typecheck": "pnpm --filter @lucidity-runtime/api db:generate && tsc -p tsconfig.check.json --noEmit",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck",
     "db:migrate": "pnpm --filter @lucidity-runtime/api db:migrate"
   },

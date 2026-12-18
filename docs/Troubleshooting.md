@@ -108,3 +108,12 @@ pnpm typecheck
 ```
 
 If formatting fails, run `pnpm format`. If TypeScript reports missing Node declarations, reinstall dependencies with `pnpm install --frozen-lockfile` and confirm that the root and package manifests contain the pinned `@types/node` dependency.
+
+If TypeScript reports that `@prisma/client` has no exported Prisma models or types, regenerate the client from the API schema:
+
+```sh
+pnpm --filter @lucidity-runtime/api db:generate
+pnpm typecheck
+```
+
+The root `pnpm typecheck` command runs Prisma generation before TypeScript so CI checks use types generated from `apps/api/prisma/schema.prisma`.
