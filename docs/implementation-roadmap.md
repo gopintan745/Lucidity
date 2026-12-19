@@ -161,7 +161,7 @@ Task notation: `ID (dependencies; priority; size)`. Priority: P0 blocks the firs
 | M2-03 | Event contract → add append-only run-event table with unique run sequence and event ID → duplicate writes rejected idempotently           | M2-02; P0; S              |
 | M2-04 | Runtime recovery need → add checkpoint/step records with version and content reference → checkpoint can be loaded by run                  | M2-02; P0; S              |
 | M2-05 | Dispatch boundary → add outbox table and transaction helper → domain state and dispatch intent commit together                            | M2-02; P0; S              |
-| M2-06 | Module ownership map → implement repositories for task/run/step/checkpoint/event/outbox only → services are sole table write path          | M2-02–05; P0; M           |
+| M2-06 | Module ownership map → implement repositories for task/run/step/checkpoint/event/outbox only → services are sole table write path         | M2-02–05; P0; M           |
 | M2-07 | Clean database → add migrate/seed scripts for development fixtures → repeated reset and migrate are deterministic                         | M2-01–06; P0; XS          |
 | M2-08 | Outbox records → implement bounded polling publisher and idempotent mark-published behavior → crash after publish can republish safely    | M2-05,06; P0; S           |
 | M2-09 | Redis empty/lost scenario → implement reconciliation query for unpublished outbox and recoverable nonterminal runs → queue can be rebuilt | M2-08; P1; S              |
