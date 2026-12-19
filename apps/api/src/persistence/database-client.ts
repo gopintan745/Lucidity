@@ -14,3 +14,11 @@ export interface TaskScope extends TenantWorkspaceScope {
 export interface RunScope extends TenantWorkspaceScope {
   readonly runId: string;
 }
+
+export interface RunStepScope extends RunScope {
+  readonly stepId: string;
+}
+
+export interface RunCheckpointScope extends RunScope {
+  readonly checkpointId: string;
+}

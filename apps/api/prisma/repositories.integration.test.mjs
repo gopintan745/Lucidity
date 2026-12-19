@@ -3,8 +3,10 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
 import { PrismaClient } from '@prisma/client';
+import { RunCheckpointRepository } from '../dist/modules/runs/run-checkpoint.repository.js';
 import { RunEventRepository } from '../dist/modules/events/run-event.repository.js';
 import { RunRepository } from '../dist/modules/runs/run.repository.js';
+import { RunStepRepository } from '../dist/modules/runs/run-step.repository.js';
 import { TaskRepository } from '../dist/modules/tasks/task.repository.js';
 
 const prisma = new PrismaClient();
@@ -23,6 +25,8 @@ test(
     const runId = randomUUID();
     const taskRepository = new TaskRepository(prisma);
     const runRepository = new RunRepository(prisma);
+    const stepRepository = new RunStepRepository(prisma);
+    const checkpointRepository = new RunCheckpointRepository(prisma);
     const eventRepository = new RunEventRepository(prisma);
 
     await prisma.tenant.create({
@@ -90,6 +94,48 @@ test(
       await runRepository.updateStatus({ tenantId, workspaceId, runId }, 'QUEUED', 'RUNNING'),
       false,
     );
+
+    const stepId = randomUUID();
+    const stepScope = { tenantId, workspaceId, runId, stepId };
+    const step = await stepRepository.create({
+      id: stepId,
+      tenantId,
+      workspaceId,
+      runId,
+      sequence: 1,
+      attempt: 1,
+      kind: 'MODEL',
+      inputRef: 'object://inputs/step-1',
+    });
+
+    assert.equal(step.id, stepId);
+    assert.equal((await stepRepository.findScoped(stepScope))?.id, stepId);
+    assert.equal(await stepRepository.findScoped({ ...stepScope, tenantId: randomUUID() }), null);
+    assert.deepEqual(await stepRepository.listForRun({ tenantId, workspaceId, runId }), [step]);
+    assert.equal(await stepRepository.updateStatus(stepScope, 'PENDING', 'RUNNING'), true);
+    assert.equal(await stepRepository.updateStatus(stepScope, 'PENDING', 'FAILED'), false);
+
+    const checkpointId = randomUUID();
+    const checkpointScope = { tenantId, workspaceId, runId, checkpointId };
+    const checkpoint = await checkpointRepository.create({
+      id: checkpointId,
+      tenantId,
+      workspaceId,
+      runId,
+      version: 1,
+      step: 1,
+      contentRef: 'object://checkpoints/run-1/step-1',
+      contentHash: Buffer.from('checkpoint-content-hash'),
+    });
+
+    assert.equal((await checkpointRepository.findScoped(checkpointScope))?.id, checkpointId);
+    assert.equal(
+      await checkpointRepository.findScoped({ ...checkpointScope, workspaceId: randomUUID() }),
+      null,
+    );
+    assert.deepEqual(await checkpointRepository.listForRun({ tenantId, workspaceId, runId }), [
+      checkpoint,
+    ]);
 
     const event = {
       id: randomUUID(),

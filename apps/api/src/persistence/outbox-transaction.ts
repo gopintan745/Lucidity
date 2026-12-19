@@ -6,7 +6,10 @@ import {
 } from '../modules/outbox/outbox.repository.js';
 import { createModuleRepositories, type ModuleRepositories } from './repositories.js';
 
-type DomainRepositories = Pick<ModuleRepositories, 'tasks' | 'runs' | 'events'>;
+type DomainRepositories = Pick<
+  ModuleRepositories,
+  'tasks' | 'runs' | 'steps' | 'checkpoints' | 'events'
+>;
 
 export function withOutboxTransaction<Result>(
   prisma: PrismaClient,
