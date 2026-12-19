@@ -1,0 +1,55 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run unit and contract tests
+        run: pnpm test
+
+      - name: Start Compose services and wait for health checks
+        run: docker compose -p lucidity-ci -f infra/docker-compose.yml up -d --wait --wait-timeout 120
+        env:
+          POSTGRES_DB: lucidity_ci
+          POSTGRES_USER: lucidity_ci
+          POSTGRES_PASSWORD: ci-only-password
+          OBJECT_STORE_ACCESS_KEY: lucidity-ci
+          OBJECT_STORE_SECRET_KEY: ci-only-object-secret
+          OBJECT_STORE_BUCKET: lucidity-ci-artifacts
+
+      - name: Run PostgreSQL integration tests
+        run: pnpm --filter @lucidity-runtime/api test:integration
+        env:
+          DATABASE_URL: postgresql://lucidity_ci:ci-only-password@localhost:5432/lucidity_ci
+          NODE_ENV: test
+
+      - name: Show Compose diagnostics on failure
+        if: failure()
+        run: |
+          docker compose -p lucidity-ci -f infra/docker-compose.yml ps --all
+          docker compose -p lucidity-ci -f infra/docker-compose.yml logs --no-color
+
+      - name: Stop Compose services
+        if: always()
+        run: docker compose -p lucidity-ci -f infra/docker-compose.yml down --volumes --remove-orphans
