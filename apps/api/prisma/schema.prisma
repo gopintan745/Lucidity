@@ -134,28 +134,51 @@ model Task {
 }
 
 model Run {
-  id             String          @id @default(uuid()) @db.Uuid
-  tenantId       String          @map("tenant_id") @db.Uuid
-  workspaceId    String          @map("workspace_id") @db.Uuid
-  workspace      Workspace       @relation(fields: [tenantId, workspaceId], references: [tenantId, id], onDelete: Restrict)
-  taskId         String          @map("task_id") @db.Uuid
-  task           Task            @relation(fields: [tenantId, workspaceId, taskId], references: [tenantId, workspaceId, id], onDelete: Restrict)
-  attempt        Int
-  status         RunStatus       @default(QUEUED)
-  placement      Placement
-  agentVersion   String          @map("agent_version")
-  policySnapshot Json            @map("policy_snapshot")
-  steps          RunStep[]
-  checkpoints    RunCheckpoint[]
-  events         RunEvent[]
-  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  startedAt      DateTime?       @map("started_at") @db.Timestamptz(3)
-  endedAt        DateTime?       @map("ended_at") @db.Timestamptz(3)
+  id                 String          @id @default(uuid()) @db.Uuid
+  tenantId           String          @map("tenant_id") @db.Uuid
+  workspaceId        String          @map("workspace_id") @db.Uuid
+  workspace          Workspace       @relation(fields: [tenantId, workspaceId], references: [tenantId, id], onDelete: Restrict)
+  taskId             String          @map("task_id") @db.Uuid
+  task               Task            @relation(fields: [tenantId, workspaceId, taskId], references: [tenantId, workspaceId, id], onDelete: Restrict)
+  attempt            Int
+  status             RunStatus       @default(QUEUED)
+  placement          Placement
+  agentVersion       String          @map("agent_version")
+  policySnapshot     Json            @map("policy_snapshot")
+  steps              RunStep[]
+  checkpoints        RunCheckpoint[]
+  events             RunEvent[]
+  workerLeases       WorkerLease[]
+  leaseRequestId     String          @default(dbgenerated("gen_random_uuid()")) @map("lease_request_id") @db.Uuid
+  dispatchGeneration Int             @default(1) @map("dispatch_generation")
+  fencingToken       BigInt          @default(0) @map("fencing_token")
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  startedAt          DateTime?       @map("started_at") @db.Timestamptz(3)
+  endedAt            DateTime?       @map("ended_at") @db.Timestamptz(3)
 
   @@unique([taskId, attempt])
   @@unique([tenantId, workspaceId, id])
   @@index([workspaceId, status, createdAt])
   @@map("runs")
+}
+
+model WorkerLease {
+  id                 String    @id @default(uuid()) @db.Uuid
+  tenantId           String    @map("tenant_id") @db.Uuid
+  workspaceId        String    @map("workspace_id") @db.Uuid
+  runId              String    @map("run_id") @db.Uuid
+  run                Run       @relation(fields: [tenantId, workspaceId, runId], references: [tenantId, workspaceId, id], onDelete: Restrict)
+  workerId           String    @map("worker_id") @db.Uuid
+  leaseRequestId     String    @unique @map("lease_request_id") @db.Uuid
+  dispatchGeneration Int       @map("dispatch_generation")
+  fencingToken       BigInt    @map("fencing_token")
+  expiresAt          DateTime  @map("expires_at") @db.Timestamptz(3)
+  releasedAt         DateTime? @map("released_at") @db.Timestamptz(3)
+  lastRenewedAt      DateTime  @default(now()) @map("last_renewed_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, workspaceId, runId, fencingToken])
+  @@index([workerId, expiresAt])
+  @@map("worker_leases")
 }
 
 model RunStep {

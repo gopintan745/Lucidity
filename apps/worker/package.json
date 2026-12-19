@@ -4,7 +4,14 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "test": "pnpm --filter @lucidity-runtime/contracts build && pnpm run build && node --test test/dispatch.test.mjs",
+    "test:integration": "pnpm run build && node --test --test-concurrency=1 test/lease.integration.test.mjs",
     "start": "node dist/main.js",
     "dev": "node --watch dist/main.js"
+  },
+  "dependencies": {
+    "@lucidity-runtime/contracts": "workspace:*",
+    "@prisma/client": "6.19.0",
+    "bullmq": "5.81.6"
   }
 }

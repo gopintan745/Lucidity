@@ -25,36 +25,23 @@ export class OutboxPublisher {
   }
 
   async pollOnce(): Promise<OutboxPollResult> {
-    let publishFailed = false;
-    let publishError: unknown;
+    const repository = new OutboxRepository(this.prisma);
+    const events = await repository.findUnpublishedBatch(this.batchSize);
+    let published = 0;
 
-    const result = await this.prisma.$transaction(async (transaction) => {
-      const repository = new OutboxRepository(transaction);
-      const events = await repository.lockUnpublishedBatch(transaction, this.batchSize);
-      let published = 0;
-
-      for (const event of events) {
-        try {
-          await this.transport(event);
-        } catch (error) {
-          await repository.recordPublishFailure(event.id);
-          publishFailed = true;
-          publishError = error;
-          break;
-        }
-
-        if (await repository.markPublished(event.id)) {
-          published += 1;
-        }
+    for (const event of events) {
+      try {
+        await this.transport(event);
+      } catch (error) {
+        await repository.recordPublishFailure(event.id);
+        throw error;
       }
 
-      return { polled: events.length, published };
-    });
-
-    if (publishFailed) {
-      throw publishError;
+      if (await repository.markPublished(event.id)) {
+        published += 1;
+      }
     }
 
-    return result;
+    return { polled: events.length, published };
   }
 }

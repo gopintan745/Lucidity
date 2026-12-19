@@ -4,9 +4,11 @@ import test from 'node:test';
 import {
   WORKER_PROTOCOL_VERSION,
   isJobEnvelope,
+  isRunDispatchMessage,
   isRunResultMessage,
   isWorkerEventMessage,
   isWorkerLease,
+  runDispatchJobId,
 } from '../dist/index.js';
 
 const taskId = '00000000-0000-0000-0000-000000000021';
@@ -62,6 +64,15 @@ const lease = {
   expiresAt: timestamp,
   fencingToken: 7,
 };
+const dispatch = {
+  jobId: `run-${runId}-g1`,
+  runId,
+  workspaceId,
+  attempt: 1,
+  dispatchGeneration: 1,
+  leaseRequestId: leaseId,
+  schemaVersion: 1,
+};
 
 const runEvent = {
   protocolVersion: WORKER_PROTOCOL_VERSION,
@@ -90,6 +101,8 @@ const result = {
 test('worker fixtures require protocol version, lease, and fencing metadata', () => {
   assert.equal(isJobEnvelope(job), true);
   assert.equal(isWorkerLease(lease), true);
+  assert.equal(isRunDispatchMessage(dispatch), true);
+  assert.equal(runDispatchJobId(runId, 1), dispatch.jobId);
   assert.equal(isWorkerEventMessage(runEvent), true);
   assert.equal(isRunResultMessage(result), true);
 });
@@ -97,6 +110,9 @@ test('worker fixtures require protocol version, lease, and fencing metadata', ()
 test('worker messages reject unsupported protocol and invalid fencing metadata', () => {
   assert.equal(isJobEnvelope({ ...job, protocolVersion: 2 }), false);
   assert.equal(isWorkerLease({ ...lease, fencingToken: 0 }), false);
+  assert.equal(isRunDispatchMessage({ ...dispatch, dispatchGeneration: 0 }), false);
+  assert.equal(isRunDispatchMessage({ ...dispatch, schemaVersion: 2 }), false);
+  assert.throws(() => runDispatchJobId(runId, 0), RangeError);
   assert.equal(isWorkerEventMessage({ ...runEvent, leaseId: 'not-a-uuid' }), false);
   assert.equal(isRunResultMessage({ ...result, sequence: 0 }), false);
   assert.equal(isRunResultMessage({ ...result, status: 'running' }), false);

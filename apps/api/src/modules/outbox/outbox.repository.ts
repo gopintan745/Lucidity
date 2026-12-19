@@ -24,34 +24,16 @@ export class OutboxRepository {
     return this.database.outboxEvent.create({ data: input });
   }
 
-  lockUnpublishedBatch(
-    transaction: Prisma.TransactionClient,
-    batchSize: number,
-  ): Promise<OutboxEvent[]> {
+  findUnpublishedBatch(batchSize: number): Promise<OutboxEvent[]> {
     if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > MAX_OUTBOX_BATCH_SIZE) {
       throw new RangeError(`batchSize must be an integer between 1 and ${MAX_OUTBOX_BATCH_SIZE}`);
     }
 
-    return transaction.$queryRaw<OutboxEvent[]>`
-      SELECT
-        id,
-        tenant_id AS "tenantId",
-        aggregate_type AS "aggregateType",
-        aggregate_id AS "aggregateId",
-        aggregate_sequence AS "aggregateSequence",
-        event_type AS "eventType",
-        schema_version AS "schemaVersion",
-        payload,
-        published_at AS "publishedAt",
-        attempts,
-        last_error AS "lastError",
-        created_at AS "createdAt"
-      FROM outbox_events
-      WHERE published_at IS NULL
-      ORDER BY created_at ASC, id ASC
-      LIMIT ${batchSize}
-      FOR UPDATE SKIP LOCKED
-    `;
+    return this.database.outboxEvent.findMany({
+      where: { publishedAt: null },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: batchSize,
+    });
   }
 
   async markPublished(id: string, publishedAt = new Date()): Promise<boolean> {

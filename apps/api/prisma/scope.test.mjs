@@ -10,10 +10,38 @@ const prismaMigration = readFileSync(
   new URL('./migrations/20261217211612_initial/migration.sql', import.meta.url),
   'utf8',
 );
+const workerLeaseMigration = readFileSync(
+  new URL('../../../db/migrations/0002_worker_leases.sql', import.meta.url),
+  'utf8',
+);
+const prismaWorkerLeaseMigration = readFileSync(
+  new URL('./migrations/20261219151000_worker_leases/migration.sql', import.meta.url),
+  'utf8',
+);
 const schema = readFileSync(new URL('./schema.prisma', import.meta.url), 'utf8');
 
 test('Prisma deploy migration matches the reviewed SQL migration', () => {
   assert.equal(prismaMigration, migration);
+  assert.equal(prismaWorkerLeaseMigration, workerLeaseMigration);
+});
+
+test('worker leases persist scoped ownership and fencing generations', () => {
+  assert.match(workerLeaseMigration, /dispatch_generation INTEGER NOT NULL DEFAULT 1/);
+  assert.match(workerLeaseMigration, /fencing_token BIGINT NOT NULL DEFAULT 0/);
+  assert.match(workerLeaseMigration, /CREATE TABLE worker_leases/);
+  assert.match(workerLeaseMigration, /UNIQUE INDEX worker_leases_one_unreleased_per_run_idx/);
+  assert.match(
+    workerLeaseMigration,
+    /FOREIGN KEY \(tenant_id, workspace_id, run_id\)\s+REFERENCES runs\(tenant_id, workspace_id, id\)/,
+  );
+  assert.match(schema, /model WorkerLease \{/);
+  assert.match(schema, /dispatchGeneration Int\s+@default\(1\)/);
+  assert.match(schema, /fencingToken\s+BigInt\s+@default\(0\)/);
+  assert.match(
+    schema,
+    /leaseRequestId\s+String\s+@default\(dbgenerated\("gen_random_uuid\(\)"\)\)/,
+  );
+  assert.match(workerLeaseMigration, /lease_request_id UUID NOT NULL DEFAULT gen_random_uuid\(\)/);
 });
 
 test('tenant owns workspaces and workspaces own projects', () => {

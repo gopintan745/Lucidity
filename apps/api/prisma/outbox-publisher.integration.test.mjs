@@ -82,12 +82,13 @@ test(
 );
 
 test(
-  'concurrent publishers skip rows already locked by another poll',
+  'concurrent publishers may redeliver the same row without marking it twice',
   { skip: !process.env.DATABASE_URL },
   async () => {
     const tenantId = randomUUID();
     const repository = new OutboxRepository(prisma);
     const intent = outboxIntent(tenantId, randomUUID());
+    const deliveredIds = [];
     let startPublishing;
     let releasePublishing;
     const publishingStarted = new Promise((resolve) => {
@@ -111,12 +112,16 @@ test(
       await publishingStarted;
 
       const secondPublisher = new OutboxPublisher(prisma, async () => {
-        assert.fail('second publisher must skip the locked row');
+        deliveredIds.push(intent.id);
       });
-      assert.deepEqual(await secondPublisher.pollOnce(), { polled: 0, published: 0 });
+      assert.deepEqual(await secondPublisher.pollOnce(), { polled: 1, published: 1 });
 
       releasePublishing();
-      assert.deepEqual(await firstPoll, { polled: 1, published: 1 });
+      assert.deepEqual(await firstPoll, { polled: 1, published: 0 });
+      assert.deepEqual(deliveredIds, [intent.id]);
+      const event = await prisma.outboxEvent.findUniqueOrThrow({ where: { id: intent.id } });
+      assert.ok(event.publishedAt);
+      assert.equal(event.attempts, 1);
     } finally {
       releasePublishing();
       await removeTenant(tenantId);

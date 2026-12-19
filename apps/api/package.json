@@ -9,7 +9,7 @@
     "db:reset": "prisma migrate reset && node prisma/seed.mjs",
     "db:seed": "node prisma/seed.mjs",
     "test": "prisma generate && pnpm run build && node --test --test-concurrency=1 prisma/scope.test.mjs",
-    "test:integration": "prisma migrate deploy && prisma generate && pnpm run build && node --test --test-concurrency=1 prisma/seed.integration.test.mjs prisma/repositories.integration.test.mjs prisma/outbox-transaction.integration.test.mjs prisma/outbox-publisher.integration.test.mjs",
+    "test:integration": "prisma migrate deploy && prisma generate && pnpm run build && node --test --test-concurrency=1 prisma/seed.integration.test.mjs prisma/repositories.integration.test.mjs prisma/outbox-transaction.integration.test.mjs prisma/outbox-publisher.integration.test.mjs prisma/bullmq-publisher.integration.test.mjs",
     "start": "node dist/main.js",
     "dev": "node --watch dist/main.js"
   },
@@ -18,6 +18,8 @@
     "prisma": "6.19.0"
   },
   "dependencies": {
-    "@prisma/client": "6.19.0"
+    "@lucidity-runtime/contracts": "workspace:*",
+    "@prisma/client": "6.19.0",
+    "bullmq": "5.81.6"
   }
 }

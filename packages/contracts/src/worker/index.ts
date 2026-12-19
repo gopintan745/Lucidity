@@ -5,6 +5,8 @@ import type { PolicySnapshot, RunInput, RunStatus, JsonValue } from '../run/inde
 
 export const WORKER_PROTOCOL_VERSION = 1 as const;
 export type WorkerProtocolVersion = typeof WORKER_PROTOCOL_VERSION;
+export const RUN_DISPATCH_QUEUE = 'run-dispatch';
+export const RUN_DISPATCH_SCHEMA_VERSION = 1 as const;
 
 export interface JobEnvelope extends RunInput {
   readonly protocolVersion: WorkerProtocolVersion;
@@ -26,6 +28,24 @@ export interface WorkerLease {
   readonly workerId: UUID;
   readonly expiresAt: UtcTimestamp;
   readonly fencingToken: number;
+}
+
+export interface RunDispatchMessage {
+  readonly jobId: string;
+  readonly runId: UUID;
+  readonly workspaceId: UUID;
+  readonly attempt: number;
+  readonly dispatchGeneration: number;
+  readonly leaseRequestId: UUID;
+  readonly schemaVersion: number;
+}
+
+export function runDispatchJobId(runId: UUID, dispatchGeneration: number): string {
+  if (!isUuid(runId) || !isPositiveInteger(dispatchGeneration)) {
+    throw new RangeError('runId and dispatchGeneration must be valid');
+  }
+
+  return `run-${runId}-g${dispatchGeneration}`;
 }
 
 export interface WorkerEventMessage {
@@ -215,6 +235,25 @@ export function isWorkerLease(value: unknown): value is WorkerLease {
     isUuid(lease.workerId) &&
     isUtcTimestamp(lease.expiresAt) &&
     isPositiveInteger(lease.fencingToken)
+  );
+}
+
+export function isRunDispatchMessage(value: unknown): value is RunDispatchMessage {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const message = value as Record<string, unknown>;
+
+  return (
+    typeof message.jobId === 'string' &&
+    message.jobId.length > 0 &&
+    isUuid(message.runId) &&
+    isUuid(message.workspaceId) &&
+    isPositiveInteger(message.attempt) &&
+    isPositiveInteger(message.dispatchGeneration) &&
+    isUuid(message.leaseRequestId) &&
+    message.schemaVersion === RUN_DISPATCH_SCHEMA_VERSION
   );
 }
 

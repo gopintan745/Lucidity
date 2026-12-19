@@ -42,6 +42,14 @@ jobs:
         run: pnpm --filter @lucidity-runtime/api test:integration
         env:
           DATABASE_URL: postgresql://lucidity_ci:ci-only-password@localhost:5432/lucidity_ci
+          REDIS_URL: redis://localhost:6379
+          NODE_ENV: test
+
+      - name: Run worker PostgreSQL and Redis integration tests
+        run: pnpm --filter @lucidity-runtime/worker test:integration
+        env:
+          DATABASE_URL: postgresql://lucidity_ci:ci-only-password@localhost:5432/lucidity_ci
+          REDIS_URL: redis://localhost:6379
           NODE_ENV: test
 
       - name: Show Compose diagnostics on failure
