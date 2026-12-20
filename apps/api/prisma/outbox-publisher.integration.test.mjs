@@ -5,6 +5,10 @@ import test from 'node:test';
 import { PrismaClient } from '@prisma/client';
 import { OutboxPublisher } from '../dist/modules/outbox/outbox.publisher.js';
 import { OutboxRepository } from '../dist/modules/outbox/outbox.repository.js';
+import {
+  EventHandlerRegistry,
+  GenericOutboxDispatcher,
+} from '../dist/modules/outbox/generic-outbox-dispatcher.js';
 
 const prisma = new PrismaClient();
 
@@ -33,6 +37,204 @@ function outboxIntent(tenantId, aggregateId) {
 test('outbox publisher rejects an unbounded batch size', () => {
   assert.throws(() => new OutboxPublisher(null, async () => {}, 101), RangeError);
 });
+
+test(
+  'generic dispatcher isolates supported, unsupported, and transient rows',
+  { skip: !process.env.DATABASE_URL },
+  async () => {
+    const tenantId = randomUUID();
+    const events = [];
+
+    try {
+      await prisma.tenant.create({
+        data: { id: tenantId, slug: tenantId, displayName: 'Generic outbox dispatcher test' },
+      });
+      for (const [eventType, aggregateSequence] of [
+        ['task.created', 1n],
+        ['unsupported.event', 2n],
+        ['task.transient', 3n],
+        ['task.invalid', 4n],
+      ]) {
+        const event = await prisma.outboxEvent.create({
+          data: {
+            tenantId,
+            aggregateType: 'task',
+            aggregateId: randomUUID(),
+            aggregateSequence,
+            eventType,
+            schemaVersion: 1,
+            payload: { eventType },
+          },
+        });
+        events.push(event);
+        await prisma.outboxDelivery.create({
+          data: {
+            tenantId,
+            outboxEventId: event.id,
+            destination: `consumer:${eventType}`,
+          },
+        });
+      }
+
+      const registry = new EventHandlerRegistry();
+      registry.register({
+        eventType: 'task.created',
+        version: 1,
+        validatePayload: (payload) => typeof payload === 'object' && payload !== null,
+        async handle() {},
+      });
+      registry.register({
+        eventType: 'task.transient',
+        version: 1,
+        async handle() {
+          const error = new Error('temporary handler failure');
+          error.retryable = true;
+          throw error;
+        },
+      });
+      registry.register({
+        eventType: 'task.invalid',
+        version: 1,
+        validatePayload: () => false,
+        async handle() {},
+      });
+      assert.throws(
+        () =>
+          registry.register({
+            eventType: 'task.invalid',
+            version: 1,
+            async handle() {},
+          }),
+        /Duplicate event handler/,
+      );
+
+      const dispatcher = new GenericOutboxDispatcher(prisma, registry, {
+        dispatcherId: 'test-dispatcher',
+        concurrency: 2,
+        leaseDurationMs: 60_000,
+        retryPolicy: {
+          maxAttempts: 3,
+          initialDelayMs: 100,
+          maxDelayMs: 1000,
+        },
+      });
+
+      assert.equal(await dispatcher.dispatchBatch(10), 4);
+
+      const deliveryByEvent = async (eventId) =>
+        prisma.outboxDelivery.findUniqueOrThrow({
+          where: {
+            outboxEventId_destination: {
+              outboxEventId: eventId,
+              destination: `consumer:${events.find((event) => event.id === eventId).eventType}`,
+            },
+          },
+        });
+
+      assert.equal((await deliveryByEvent(events[0].id)).status, 'DISPATCHED');
+      assert.equal((await deliveryByEvent(events[1].id)).status, 'DEAD_LETTERED');
+      assert.equal((await deliveryByEvent(events[2].id)).status, 'RETRY_PENDING');
+      assert.equal((await deliveryByEvent(events[3].id)).status, 'DEAD_LETTERED');
+
+      const unsupportedDeadLetter = await prisma.outboxDeadLetter.findFirstOrThrow({
+        where: { outboxEventId: events[1].id },
+      });
+      assert.equal(unsupportedDeadLetter.failureCode, 'UNSUPPORTED_EVENT_TYPE_OR_VERSION');
+      const invalidDeadLetter = await prisma.outboxDeadLetter.findFirstOrThrow({
+        where: { outboxEventId: events[3].id },
+      });
+      assert.equal(invalidDeadLetter.failureCode, 'INVALID_EVENT_PAYLOAD');
+
+      assert.equal(await dispatcher.recordConsumerInbox(tenantId, 'analytics', events[0].id), true);
+      assert.equal(
+        await dispatcher.recordConsumerInbox(tenantId, 'analytics', events[0].id),
+        false,
+      );
+    } finally {
+      await prisma.outboxDeadLetter.deleteMany({ where: { tenantId } });
+      await prisma.outboxConsumerInbox.deleteMany({ where: { tenantId } });
+      await prisma.outboxDelivery.deleteMany({ where: { tenantId } });
+      await prisma.outboxEvent.deleteMany({ where: { tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    }
+  },
+);
+
+test(
+  'expired generic delivery leases can be reclaimed safely',
+  { skip: !process.env.DATABASE_URL },
+  async () => {
+    const tenantId = randomUUID();
+    let handled = 0;
+
+    try {
+      await prisma.tenant.create({
+        data: { id: tenantId, slug: tenantId, displayName: 'Outbox lease recovery test' },
+      });
+      const event = await prisma.outboxEvent.create({
+        data: {
+          tenantId,
+          aggregateType: 'task',
+          aggregateId: randomUUID(),
+          aggregateSequence: 1n,
+          eventType: 'task.claim',
+          schemaVersion: 1,
+          payload: { task: 'claim' },
+        },
+      });
+      await prisma.outboxDelivery.create({
+        data: {
+          tenantId,
+          outboxEventId: event.id,
+          destination: 'consumer:claim',
+        },
+      });
+
+      const registry = new EventHandlerRegistry();
+      registry.register({
+        eventType: 'task.claim',
+        version: 1,
+        async handle() {
+          handled += 1;
+        },
+      });
+      const first = new GenericOutboxDispatcher(prisma, registry, {
+        dispatcherId: 'first-dispatcher',
+        leaseDurationMs: 60_000,
+        concurrency: 1,
+      });
+      const second = new GenericOutboxDispatcher(prisma, registry, {
+        dispatcherId: 'second-dispatcher',
+        leaseDurationMs: 60_000,
+        concurrency: 1,
+      });
+
+      assert.equal(await first.dispatchBatch(1), 1);
+      assert.equal(handled, 1);
+      await prisma.outboxDelivery.updateMany({
+        where: { tenantId, outboxEventId: event.id },
+        data: {
+          status: 'PROCESSING',
+          leaseExpiresAt: new Date(Date.now() - 60_000),
+          lockedBy: 'first-dispatcher',
+        },
+      });
+      assert.equal(await second.dispatchBatch(1), 1);
+      const delivery = await prisma.outboxDelivery.findFirstOrThrow({
+        where: { tenantId, outboxEventId: event.id },
+      });
+      assert.equal(delivery.status, 'DISPATCHED');
+      assert.equal(delivery.lockedBy, null);
+      assert.equal(handled, 2);
+    } finally {
+      await prisma.outboxDeadLetter.deleteMany({ where: { tenantId } });
+      await prisma.outboxConsumerInbox.deleteMany({ where: { tenantId } });
+      await prisma.outboxDelivery.deleteMany({ where: { tenantId } });
+      await prisma.outboxEvent.deleteMany({ where: { tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    }
+  },
+);
 
 test(
   'outbox destinations own delivery state and consumer inbox idempotency',
