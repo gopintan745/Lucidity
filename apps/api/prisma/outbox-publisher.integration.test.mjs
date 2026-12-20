@@ -35,6 +35,112 @@ test('outbox publisher rejects an unbounded batch size', () => {
 });
 
 test(
+  'outbox destinations own delivery state and consumer inbox idempotency',
+  { skip: !process.env.DATABASE_URL },
+  async () => {
+    const tenantId = randomUUID();
+    const eventId = randomUUID();
+    const aggregateId = randomUUID();
+
+    try {
+      await prisma.tenant.create({
+        data: { id: tenantId, slug: tenantId, displayName: 'Outbox delivery contract test' },
+      });
+      const event = await prisma.outboxEvent.create({
+        data: {
+          id: eventId,
+          tenantId,
+          aggregateType: 'task',
+          aggregateId,
+          aggregateSequence: 1n,
+          eventType: 'task.created',
+          schemaVersion: 1,
+          payload: { taskId: aggregateId },
+        },
+      });
+      const first = await prisma.outboxDelivery.create({
+        data: {
+          tenantId,
+          outboxEventId: event.id,
+          destination: 'consumer:billing',
+        },
+      });
+      const second = await prisma.outboxDelivery.create({
+        data: {
+          tenantId,
+          outboxEventId: event.id,
+          destination: 'consumer:analytics',
+        },
+      });
+
+      await prisma.outboxDelivery.update({
+        where: { id: first.id },
+        data: {
+          status: 'DISPATCHED',
+          dispatchedAt: new Date(),
+          attempts: 1,
+        },
+      });
+
+      assert.equal(
+        (await prisma.outboxDelivery.findUniqueOrThrow({ where: { id: first.id } })).status,
+        'DISPATCHED',
+      );
+      assert.equal(
+        (await prisma.outboxDelivery.findUniqueOrThrow({ where: { id: second.id } })).status,
+        'PENDING',
+      );
+
+      await prisma.outboxConsumerInbox.create({
+        data: { tenantId, consumerName: 'billing', eventId: event.id },
+      });
+      await assert.rejects(
+        prisma.outboxConsumerInbox.create({
+          data: { tenantId, consumerName: 'billing', eventId: event.id },
+        }),
+        (error) => error.code === 'P2002',
+      );
+
+      await prisma.outboxDeadLetter.create({
+        data: {
+          tenantId,
+          deliveryId: second.id,
+          outboxEventId: event.id,
+          eventType: event.eventType,
+          eventVersion: event.schemaVersion,
+          destination: second.destination,
+          payload: event.payload,
+          failureCode: 'UNSUPPORTED_EVENT_TYPE_OR_VERSION',
+          failureReason: 'No compatible handler is registered.',
+          attempts: 1,
+          failedAt: new Date(),
+        },
+      });
+      assert.equal(
+        (
+          await prisma.outboxDeadLetter.findUniqueOrThrow({
+            where: {
+              tenantId_outboxEventId_destination: {
+                tenantId,
+                outboxEventId: event.id,
+                destination: second.destination,
+              },
+            },
+          })
+        ).failureCode,
+        'UNSUPPORTED_EVENT_TYPE_OR_VERSION',
+      );
+    } finally {
+      await prisma.outboxDeadLetter.deleteMany({ where: { tenantId } });
+      await prisma.outboxConsumerInbox.deleteMany({ where: { tenantId } });
+      await prisma.outboxDelivery.deleteMany({ where: { tenantId } });
+      await prisma.outboxEvent.deleteMany({ where: { tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: tenantId } });
+    }
+  },
+);
+
+test(
   'publisher polls only a bounded batch and marks each delivery once',
   { skip: !process.env.DATABASE_URL },
   async () => {

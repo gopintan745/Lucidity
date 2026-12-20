@@ -18,6 +18,10 @@ const prismaWorkerLeaseMigration = readFileSync(
   new URL('./migrations/20261219151000_worker_leases/migration.sql', import.meta.url),
   'utf8',
 );
+const outboxDeliveryMigration = readFileSync(
+  new URL('./migrations/20261220180000_outbox_delivery_contract/migration.sql', import.meta.url),
+  'utf8',
+);
 const schema = readFileSync(new URL('./schema.prisma', import.meta.url), 'utf8');
 
 test('Prisma deploy migration matches the reviewed SQL migration', () => {
@@ -42,6 +46,28 @@ test('worker leases persist scoped ownership and fencing generations', () => {
     /leaseRequestId\s+String\s+@default\(dbgenerated\("gen_random_uuid\(\)"\)\)/,
   );
   assert.match(workerLeaseMigration, /lease_request_id UUID NOT NULL DEFAULT gen_random_uuid\(\)/);
+});
+
+test('outbox delivery contract isolates destination state and consumer idempotency', () => {
+  assert.match(
+    outboxDeliveryMigration,
+    /CREATE TYPE outbox_delivery_status AS ENUM\s*\([\s\S]*'pending'[\s\S]*'processing'[\s\S]*'retry_pending'[\s\S]*'dispatched'[\s\S]*'dead_lettered'/,
+  );
+  assert.match(outboxDeliveryMigration, /CREATE TABLE outbox_deliveries/);
+  assert.match(outboxDeliveryMigration, /UNIQUE \(outbox_event_id, destination\)/);
+  assert.match(outboxDeliveryMigration, /locked_by TEXT/);
+  assert.match(outboxDeliveryMigration, /lease_expires_at TIMESTAMPTZ\(3\)/);
+  assert.match(outboxDeliveryMigration, /claim_generation INTEGER NOT NULL DEFAULT 1/);
+  assert.match(outboxDeliveryMigration, /CREATE TABLE outbox_dead_letters/);
+  assert.match(outboxDeliveryMigration, /UNIQUE \(tenant_id, outbox_event_id, destination\)/);
+  assert.match(outboxDeliveryMigration, /CREATE TABLE outbox_consumer_inbox/);
+  assert.match(outboxDeliveryMigration, /UNIQUE \(tenant_id, consumer_name, event_id\)/);
+  assert.match(schema, /enum OutboxDeliveryStatus/);
+  assert.match(schema, /model OutboxDelivery \{/);
+  assert.match(schema, /model OutboxDeadLetter \{/);
+  assert.match(schema, /model OutboxConsumerInbox \{/);
+  assert.match(schema, /@@unique\(\[outboxEventId, destination\]\)/);
+  assert.match(schema, /@@unique\(\[tenantId, consumerName, eventId\]\)/);
 });
 
 test('tenant owns workspaces and workspaces own projects', () => {

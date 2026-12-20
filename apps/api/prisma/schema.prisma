@@ -40,6 +40,16 @@ enum RunStatus {
   @@map("run_status")
 }
 
+enum OutboxDeliveryStatus {
+  PENDING        @map("pending")
+  PROCESSING     @map("processing")
+  RETRY_PENDING  @map("retry_pending")
+  DISPATCHED     @map("dispatched")
+  DEAD_LETTERED  @map("dead_lettered")
+
+  @@map("outbox_delivery_status")
+}
+
 enum StepKind {
   MODEL      @map("model")
   TOOL       @map("tool")
@@ -68,6 +78,9 @@ model Tenant {
   displayName  String        @map("display_name")
   workspaces   Workspace[]
   outboxEvents OutboxEvent[]
+  outboxDeliveries OutboxDelivery[]
+  outboxDeadLetters OutboxDeadLetter[]
+  outboxConsumerInbox OutboxConsumerInbox[]
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -253,7 +266,77 @@ model OutboxEvent {
   publishedAt       DateTime? @map("published_at") @db.Timestamptz(3)
   attempts          Int       @default(0)
   lastError         String?   @map("last_error")
+  deliveries        OutboxDelivery[]
+  consumerInboxes   OutboxConsumerInbox[]
 
   @@unique([aggregateType, aggregateId, aggregateSequence])
+  @@unique([tenantId, id])
   @@map("outbox_events")
+}
+
+model OutboxDelivery {
+  id               String               @id @default(uuid()) @db.Uuid
+  tenantId         String               @map("tenant_id") @db.Uuid
+  tenant           Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  outboxEventId    String               @map("outbox_event_id") @db.Uuid
+  outboxEvent      OutboxEvent          @relation(fields: [tenantId, outboxEventId], references: [tenantId, id], onDelete: Cascade)
+  destination      String
+  status           OutboxDeliveryStatus @default(PENDING)
+  attempts         Int                  @default(0)
+  nextAttemptAt    DateTime?            @map("next_attempt_at") @db.Timestamptz(3)
+  lockedAt         DateTime?            @map("locked_at") @db.Timestamptz(3)
+  lockedBy         String?              @map("locked_by")
+  leaseExpiresAt   DateTime?            @map("lease_expires_at") @db.Timestamptz(3)
+  claimGeneration  Int                  @default(1) @map("claim_generation")
+  lastErrorCode    String?              @map("last_error_code")
+  lastErrorMessage String?              @map("last_error_message")
+  dispatchedAt     DateTime?            @map("dispatched_at") @db.Timestamptz(3)
+  deadLetteredAt   DateTime?            @map("dead_lettered_at") @db.Timestamptz(3)
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deadLetter       OutboxDeadLetter?
+
+  @@unique([outboxEventId, destination])
+  @@unique([tenantId, id])
+  @@index([status, nextAttemptAt, createdAt])
+  @@index([status, leaseExpiresAt])
+  @@map("outbox_deliveries")
+}
+
+model OutboxDeadLetter {
+  id               String         @id @default(uuid()) @db.Uuid
+  tenantId         String         @map("tenant_id") @db.Uuid
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  deliveryId       String         @unique @map("delivery_id") @db.Uuid
+  delivery         OutboxDelivery @relation(fields: [tenantId, deliveryId], references: [tenantId, id], onDelete: Restrict)
+  outboxEventId    String         @map("outbox_event_id") @db.Uuid
+  eventType        String         @map("event_type")
+  eventVersion     Int            @map("event_version")
+  destination      String
+  payload          Json
+  failureCode      String         @map("failure_code")
+  failureReason    String         @map("failure_reason")
+  attempts         Int
+  failedAt         DateTime       @map("failed_at") @db.Timestamptz(3)
+  reprocessedAt    DateTime?      @map("reprocessed_at") @db.Timestamptz(3)
+  resolution       String?
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, outboxEventId, destination])
+  @@unique([tenantId, deliveryId])
+  @@map("outbox_dead_letters")
+}
+
+model OutboxConsumerInbox {
+  id          String      @id @default(uuid()) @db.Uuid
+  tenantId    String      @map("tenant_id") @db.Uuid
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  consumerName String     @map("consumer_name")
+  eventId     String      @map("event_id") @db.Uuid
+  event       OutboxEvent @relation(fields: [tenantId, eventId], references: [tenantId, id], onDelete: Restrict)
+  processedAt DateTime    @default(now()) @map("processed_at") @db.Timestamptz(3)
+
+  @@unique([tenantId, consumerName, eventId])
+  @@index([tenantId, consumerName, processedAt])
+  @@map("outbox_consumer_inbox")
 }
