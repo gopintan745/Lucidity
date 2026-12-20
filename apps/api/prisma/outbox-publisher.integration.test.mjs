@@ -21,10 +21,10 @@ function outboxIntent(tenantId, aggregateId) {
   return {
     id: randomUUID(),
     tenantId,
-    aggregateType: 'task',
+    aggregateType: 'run',
     aggregateId,
     aggregateSequence: 1n,
-    eventType: 'task.created',
+    eventType: 'run.queued',
     schemaVersion: 1,
     payload: { taskId: aggregateId },
   };
@@ -75,6 +75,47 @@ test(
       }
 
       assert.equal(await repository.markPublished(eventIds[0]), false);
+    } finally {
+      await removeTenant(tenantId);
+    }
+  },
+);
+
+test(
+  'run dispatch polling skips unrelated outbox event types',
+  { skip: !process.env.DATABASE_URL },
+  async () => {
+    const tenantId = randomUUID();
+    const repository = new OutboxRepository(prisma);
+    const unrelatedIntent = {
+      ...outboxIntent(tenantId, randomUUID()),
+      aggregateType: 'task',
+      eventType: 'task.created',
+    };
+    const runIntent = outboxIntent(tenantId, randomUUID());
+
+    try {
+      await prisma.tenant.create({
+        data: { id: tenantId, slug: tenantId, displayName: 'Outbox event type test' },
+      });
+      await repository.enqueue(unrelatedIntent);
+      await repository.enqueue(runIntent);
+
+      const deliveredIds = [];
+      const publisher = new OutboxPublisher(prisma, async (event) => {
+        deliveredIds.push(event.id);
+      });
+
+      assert.deepEqual(await publisher.pollOnce(), { polled: 1, published: 1 });
+      assert.deepEqual(deliveredIds, [runIntent.id]);
+      assert.equal(
+        (await prisma.outboxEvent.findUniqueOrThrow({ where: { id: unrelatedIntent.id } }))
+          .publishedAt,
+        null,
+      );
+      assert.ok(
+        (await prisma.outboxEvent.findUniqueOrThrow({ where: { id: runIntent.id } })).publishedAt,
+      );
     } finally {
       await removeTenant(tenantId);
     }

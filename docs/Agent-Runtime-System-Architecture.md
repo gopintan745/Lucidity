@@ -268,6 +268,8 @@ sequenceDiagram
  API-->>UI: SSE events
 ```
 
+This is the target architecture, not an end-to-end implemented workflow. Current code publishes `run.queued` to BullMQ, claims a durable PostgreSQL worker lease, and restores only never-claimed `QUEUED` jobs when missing. The worker handler is injected and does not yet define the persisted result lifecycle; expired in-progress recovery and generic event routing remain deferred. See the [implementation roadmap](./Implementation-Roadmap.md#m2-queue-and-reconciliation-definitions) and [persistence recovery contract](./Database-Vector-Persistence-Strategy.md#8-redis-and-bullmq).
+
 Approval: persist exact action digest, reason, scope and expiry; emit approval-needed and pause. UI presents readable action. Decision records actor/time. Resume only if digest, policy snapshot and lease remain valid.
 
 Research: search authorized sources → retain identifiers/retrieval time → fetch permitted docs → extract with segment locators → synthesize claims linked to evidence → deliver bibliography/provenance. Citation checks are quality gates, not truth guarantees.
@@ -299,20 +301,20 @@ Placement is visible before run. Local-only means no silent cloud reroute. A mod
 
 ## 11. Failure handling and consistency
 
-| Failure                  | Response                                                                             |
-| ------------------------ | ------------------------------------------------------------------------------------ |
-| Model timeout/rate limit | Bounded jitter retry for retryable failures; respect deadline/provider policy        |
-| Tool crash               | Record failure; retry only if idempotent; allow recovery or pause                    |
-| Worker loss              | Lease expiry; fencing token; resume latest checkpoint                                |
-| Duplicate delivery/event | Idempotency keys and unique event IDs                                                |
-| API restart              | Rehydrate from Postgres; outbox republishes                                          |
-| Redis loss               | Rebuild from durable state/outbox                                                    |
-| Postgres unavailable     | Stop new work; safely pause/fail workers                                             |
-| Daemon offline           | Queue/pause/expire; reroute only after policy re-evaluation and user-visible consent |
-| Parser error             | Preserve input; expose error and retry                                               |
-| Approval expiry          | Deny; obtain fresh approval                                                          |
+| Failure                  | Response                                                                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Model timeout/rate limit | Bounded jitter retry for retryable failures; respect deadline/provider policy                                    |
+| Tool crash               | Record failure; retry only if idempotent; allow recovery or pause                                                |
+| Worker loss              | Expired lease is fenced; in-progress recovery is deferred until checkpoint and eligibility contracts are durable |
+| Duplicate delivery/event | Idempotency keys and unique event IDs                                                                            |
+| API restart              | Rehydrate from Postgres; outbox republishes                                                                      |
+| Redis loss               | Republish run intents and restore never-claimed queued jobs only; broader recovery is not yet implemented        |
+| Postgres unavailable     | Stop new work; safely pause/fail workers                                                                         |
+| Daemon offline           | Queue/pause/expire; reroute only after policy re-evaluation and user-visible consent                             |
+| Parser error             | Preserve input; expose error and retry                                                                           |
+| Approval expiry          | Deny; obtain fresh approval                                                                                      |
 
-Use transactional outbox; commit state before dispatch. Queue delivery is at least once. Consumers are idempotent. Leases/fencing prevent stale workers committing after reassignment. State machine: `queued → leased → running ↔ awaiting_approval → succeeded | failed | cancelled | expired`.
+Use transactional outbox; commit state before dispatch. Run-queue delivery is at least once. Consumers are idempotent. Leases/fencing prevent stale workers committing after reassignment. Target run state machine: `queued → provisioning → running ↔ waiting_approval | paused → succeeded | failed | cancelled | expired`. The current consumer only makes the first `queued → provisioning` claim; result transitions and in-progress recovery remain follow-up work.
 
 ## 12. Scalability, observability and evaluation
 

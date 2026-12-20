@@ -442,9 +442,11 @@ Small structured outputs (e.g. under 32 KiB and safe to query) can be in JSONB. 
 
 ## 8. Redis and BullMQ
 
-Redis/BullMQ handles queue delivery, short leases/locks where fenced by PostgreSQL, cache entries, rate limits, and worker notification. Queue messages carry `{jobId, runId, workspaceId, attempt, leaseRequestId, schemaVersion}` and references; they do not carry full prompts, private documents, credentials, or authoritative run status. A consumer must load current run state from PostgreSQL and reject stale attempt/lease/fencing tokens.
+Redis/BullMQ currently carries run-dispatch jobs only; PostgreSQL remains authoritative for run state, dispatch generation, lease history and fencing. Queue messages carry `{jobId, runId, workspaceId, attempt, dispatchGeneration, leaseRequestId, schemaVersion}` and references; they do not carry full prompts, private documents, credentials, or authoritative run status. A consumer loads current run state from PostgreSQL and rejects stale attempt/generation/lease data.
 
-Use transactional outbox: in the same PostgreSQL transaction that changes task/run state and writes durable event rows, insert an outbox row. A publisher claims unpublished rows with `FOR UPDATE SKIP LOCKED`, publishes to BullMQ, then marks the row published. Crash after publish but before marking causes a duplicate; consumers deduplicate by event/job ID. Reconciliation scans queued/running records with expired leases and re-enqueues or marks recoverable state. BullMQ's own job retention is operational, not product history.
+Use the transactional outbox for the run dispatch intent: in the same PostgreSQL transaction that creates the task/run and durable events, insert the `run.queued` outbox row. The run publisher selects only unpublished `run.queued` rows, enqueues the stable BullMQ job, then marks the row published. A crash after Redis accepts the job but before PostgreSQL records publication may produce at-least-once delivery; stable job IDs and transactional worker claims make duplicates safe. A separate bounded reconciliation restores only `QUEUED` runs with no lease history and a durable `run.queued` intent. It does not create generations or mutate run state. Expired or absent leases on `PROVISIONING`/`RUNNING` runs are not currently recoverable: checkpoint compatibility, retry/budget, policy/placement and worker-protocol eligibility must become durable first. BullMQ retained failed/completed jobs currently count as present; retry policy for retained failures is a separate contract.
+
+The current outbox `published_at` field represents the run-queue delivery only. It must not be shared by independent event consumers as a global completion flag. Generic typed event routing, per-destination delivery state, retry scheduling and dead-letter handling are a separate proposed follow-up; see [Implementation-Roadmap.md](./Implementation-Roadmap.md#generic-outbox-follow-up) and [fault_isolated_outbox_event_dispatch.md](./fault_isolated_outbox_event_dispatch.md).
 
 Never keep only in Redis: task/run/step status, approval decisions, run events needed for recovery/audit, idempotency results, leases/fencing authority, worker registration needed to validate identity, artifact manifests, document/chunk metadata, memory, usage, or checkpoints required for resumption. Redis flush/rebuild must not lose a user-visible result or make a privileged action execute twice without idempotency protection.
 
@@ -457,7 +459,7 @@ Keep database transactions short and free of remote calls. Use serializable isol
 1. Validate request and authorize workspace, project, agent version, placement, and artifact access.
 2. In one DB transaction, insert or resolve idempotency record; create task; create initial run with immutable profile/policy snapshots; append `task.created` and `run.queued` events with per-aggregate sequence; insert outbox dispatch event.
 3. Commit. Outbox publisher enqueues a small reference message.
-4. Worker claims/requests lease. Control plane transaction locks run, checks it is dispatchable, allocates worker lease and increments fencing token, records `run.started` event/outbox, and returns scoped job envelope.
+4. Worker claims a lease. Its transaction locks the run, validates the persisted dispatch generation and lease request, transitions a first claim from `QUEUED` to `PROVISIONING`, allocates a fencing token, and creates the lease. Broader provisioning/running recovery is deferred until eligibility inputs are persisted.
 5. Worker reports step/event mutations using idempotency keys and current fencing token. Control plane validates and commits them.
 
 ### 9.2 Persist step results and resume
@@ -470,7 +472,7 @@ Create approval and transition run/step to waiting in one transaction. The actio
 
 ### 9.4 Event sequencing and delivery
 
-Allocate monotonic sequence numbers per aggregate under a row lock or dedicated aggregate counter. Events are append-only and carry event schema version. Outbox delivery is at least once; all consumers deduplicate by event ID and detect sequence gaps. SSE reads the durable PostgreSQL event stream using `Last-Event-ID`; Redis pub/sub may wake the reader but is not the event history. Keep event payloads small and safe; large data uses references.
+Allocate monotonic sequence numbers per aggregate under a row lock or dedicated aggregate counter. Events are append-only and carry event schema version. Run-job delivery is at least once and deduplicated by stable job ID; SSE reads the durable PostgreSQL event stream using `Last-Event-ID`. Redis pub/sub may wake an SSE reader but is not the event history. General-purpose event consumers require their own delivery ownership/state and idempotency contract before use. Keep event payloads small and safe; large data uses references.
 
 ## 10. Local workspace sync and data residency
 
@@ -486,7 +488,7 @@ Credentials are references to an OS keychain for local workers or a cloud secret
 - Each step attempt is durable and distinct. A retry does not erase failed attempts; it increments attempt or creates a new run per domain semantics.
 - Tool invocation keys derive from run, step attempt, model call, and tool call ID. For idempotent tools, safe replay returns the stored outcome. For non-idempotent external effects with an uncertain timeout, mark `OUTCOME_UNKNOWN`, reconcile with the target if supported, or require approval before retrying.
 - Provider retries use bounded exponential backoff with jitter, respect provider retry hints, and are charged against run deadlines/budgets. Record each actual model call and provider request ID.
-- Worker leases have expiry and monotonically increasing fencing tokens. Stale workers cannot write after reassignment. Local-only work enters paused/recoverable state if its daemon disconnects.
+- Worker leases have expiry and monotonically increasing fencing tokens. Stale workers cannot write after reassignment. The current worker integration defers recovery of expired in-progress runs; it does not yet establish a coherent terminal-result/lease-finalization lifecycle. Local-only work must enter a durable paused/recoverable state if its daemon disconnects.
 - Queue delivery is at least once. State transitions use conditional writes and idempotency; do not claim exactly-once execution.
 - Cancellation is durable in PostgreSQL and signaled through queue/worker transport. Workers acknowledge cancellation and revoke subprocess/credential access; a timeout reconciler marks abandoned leases.
 
@@ -502,7 +504,7 @@ Archive closed tasks by partition/age or move cold payloads to cheaper object st
 
 Use managed PostgreSQL automated backups plus point-in-time recovery (WAL/PITR) and periodic logical exports of critical metadata. Enable object-store versioning and lifecycle controls; keep object inventory/manifests and checksums. Back up Redis only if faster recovery is useful; it remains reconstructible. Back up secret-manager configuration separately without exporting secret values into the database backup.
 
-Define and exercise recovery objectives before production: provisional MVP target RPO ≤ 15 minutes and RTO ≤ 4 hours for the hosted control plane, subject to selected service tier and budget. Test full restore quarterly at first: restore PostgreSQL to isolated environment, apply deletion ledger, verify extension/index health, reconcile object references/checksums, rebuild Redis queues from outbox and nonterminal runs, and confirm local daemon re-pairing. A backup is not accepted until restore succeeds.
+Define and exercise recovery objectives before production: provisional MVP target RPO ≤ 15 minutes and RTO ≤ 4 hours for the hosted control plane, subject to selected service tier and budget. Test full restore quarterly at first: restore PostgreSQL to an isolated environment, apply the deletion ledger, verify extension/index health, reconcile object references/checksums, rebuild only supported Redis run-dispatch state, and confirm local daemon re-pairing. The restore runbook must explicitly identify in-progress runs that remain deferred; it must not claim full recovery until the eligibility and result lifecycle contracts listed in [Redis and BullMQ](#8-redis-and-bullmq) are implemented. A backup is not accepted until restore succeeds.
 
 Use expand/contract migrations and bounded backfills. Build large indexes concurrently where supported and account for migration-tool transaction behavior. Keep migration locks and application compatibility windows. Test a clean install, upgrade from prior schema, rollback/forward repair plan, and pgvector extension restore on the chosen managed service.
 
@@ -556,7 +558,7 @@ A user creates a coding task with `LOCAL_ONLY`. A transaction stores the task, r
 
 ### 16.3 Redis loss
 
-After Redis data loss, API availability may briefly degrade, but task/run status and history remain queryable from PostgreSQL. The outbox publisher republishes undispatched events; reconciliation finds nonterminal runs with expired/missing leases and safely schedules recovery. Completed results and approvals are not lost because they were committed in PostgreSQL and object storage first.
+After Redis data loss, API availability may briefly degrade, but task/run status and history remain queryable from PostgreSQL. The current publisher retries unpublished `run.queued` intents, and the reconciler restores only never-claimed `QUEUED` runs whose stable job is missing and whose durable run-dispatch intent exists. Runs with any lease history are excluded. This is not full Redis-loss recovery: expired `PROVISIONING`/`RUNNING` runs, retained failed BullMQ jobs, checkpoint resume, and policy/retry/protocol eligibility still require implementation and an operational restore drill. Completed results and approvals are not lost when committed to PostgreSQL/object storage first; the current injected worker handler does not yet define that complete lifecycle.
 
 ## 17. Open implementation decisions
 

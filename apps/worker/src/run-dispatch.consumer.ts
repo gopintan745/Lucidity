@@ -1,4 +1,4 @@
-import { Queue, UnrecoverableError, Worker } from 'bullmq';
+import { UnrecoverableError, Worker } from 'bullmq';
 import type { Job } from 'bullmq';
 import {
   isRunDispatchMessage,
@@ -31,7 +31,6 @@ export function createRunDispatchConsumer(options: RunDispatchConsumerOptions): 
   close(): Promise<void>;
 } {
   const connection = redisConnection(options.redisUrl);
-  const queue = new Queue<RunDispatchMessage>(RUN_DISPATCH_QUEUE, { connection });
   const worker = new Worker<RunDispatchMessage>(
     RUN_DISPATCH_QUEUE,
     async (job: Job<RunDispatchMessage>) => {
@@ -49,15 +48,6 @@ export function createRunDispatchConsumer(options: RunDispatchConsumerOptions): 
         options.workerId,
         options.leaseDurationMs,
       );
-      if (claim.status === 'rescheduled') {
-        await queue.add('dispatch-run', claim.message, {
-          jobId: claim.message.jobId,
-          removeOnComplete: false,
-          removeOnFail: false,
-        });
-        return { status: 'rescheduled' };
-      }
-
       if (claim.status !== 'claimed') {
         return { status: claim.status };
       }
@@ -123,7 +113,6 @@ export function createRunDispatchConsumer(options: RunDispatchConsumerOptions): 
     worker,
     async close() {
       await worker.close();
-      await queue.close();
     },
   };
 }

@@ -26,7 +26,7 @@ export class OutboxPublisher {
 
   async pollOnce(): Promise<OutboxPollResult> {
     const repository = new OutboxRepository(this.prisma);
-    const events = await repository.findUnpublishedBatch(this.batchSize);
+    const events = await repository.findUnpublishedRunDispatchBatch(this.batchSize);
     let published = 0;
 
     for (const event of events) {

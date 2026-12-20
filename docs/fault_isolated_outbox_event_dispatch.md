@@ -6,6 +6,10 @@
 transactional outbox, event router, handlers, retry scheduler and
 dead-letter storage
 
+## Implementation boundary
+
+This document is a design proposal, not evidence that the general-purpose dispatcher exists. The current Prisma outbox lifecycle has a single `published_at` field plus attempt/error metadata, and the implemented publisher selects only `run.queued` rows for BullMQ run jobs. It has no generic handler registry, per-destination delivery state, retry schedule, claim lease, quarantine, or dead-letter lifecycle. Do not let a future subscriber reuse `published_at` as if another destination's delivery were complete. M2-10/M2-11 in the [Implementation Roadmap](./Implementation-Roadmap.md) own the contract decision and implementation.
+
 ---
 
 ## 1. Purpose
@@ -798,7 +802,7 @@ Assert that:
 6. Stop a dispatcher after claiming a row and verify lease recovery.
 7. Run two dispatcher instances and inspect concurrent claims.
 8. Replay a previously delivered event and verify consumer
-    deduplication.
+   deduplication.
 
 ## 18. Implementation task breakdown
 
@@ -910,12 +914,12 @@ observable
 
 1. OUTBOX-001 through OUTBOX-006: contracts and routing.
 2. OUTBOX-007 through OUTBOX-011: isolated dispatch and bounded
-    concurrency.
+   concurrency.
 3. OUTBOX-012 through OUTBOX-014: safe multi-worker claiming and
-    recovery.
+   recovery.
 4. OUTBOX-015 and OUTBOX-016: quarantine and consumer idempotency.
 5. OUTBOX-017 and OUTBOX-018: integration verification and
-    observability.
+   observability.
 
 ## 19. Coding-agent task prompt template
 
@@ -1023,7 +1027,7 @@ The most important implementation choices are:
 5. Bound concurrency.
 6. Design for at-least-once delivery and idempotent consumers.
 7. Keep PostgreSQL authoritative even if Redis/BullMQ is used to wake
-    dispatchers.
+   dispatchers.
 
 With these controls, an unsupported row becomes an observable,
 recoverable operational issue---not a reason for the entire outbox queue

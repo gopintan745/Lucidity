@@ -24,13 +24,17 @@ export class OutboxRepository {
     return this.database.outboxEvent.create({ data: input });
   }
 
-  findUnpublishedBatch(batchSize: number): Promise<OutboxEvent[]> {
+  findUnpublishedRunDispatchBatch(batchSize: number): Promise<OutboxEvent[]> {
     if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > MAX_OUTBOX_BATCH_SIZE) {
       throw new RangeError(`batchSize must be an integer between 1 and ${MAX_OUTBOX_BATCH_SIZE}`);
     }
 
     return this.database.outboxEvent.findMany({
-      where: { publishedAt: null },
+      where: {
+        publishedAt: null,
+        aggregateType: 'run',
+        eventType: 'run.queued',
+      },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: batchSize,
     });

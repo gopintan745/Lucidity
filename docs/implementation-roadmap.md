@@ -34,19 +34,24 @@ The roadmap makes no assumption that previous documents are present on another m
 
 Each implementation ticket should copy this structure:
 
-| Field            | Required content                                                          |
-| ---------------- | ------------------------------------------------------------------------- |
-| ID / title       | Stable roadmap ID and one-responsibility verb phrase                      |
-| State / owner    | Todo, in progress, review, blocked, done; person or agent                 |
-| Priority / size  | P0–P3 and XS/S/M                                                          |
-| Depends on       | Task IDs; list none if independent                                        |
-| Inputs           | Existing contracts, fixtures, config or API shape                         |
-| Scope            | Exact package/files allowed; explicitly name prohibited neighboring areas |
-| Result           | Observable code, migration, docs, or artifact                             |
-| Acceptance       | Deterministic behavior and edge conditions                                |
-| Tests            | Unit, integration, contract, and/or manual checks required                |
-| Debug checkpoint | First seam to inspect if the check fails                                  |
-| Evidence         | PR, test output, screenshots or trace/run ID                              |
+| Field            | Required content                                                           |
+| ---------------- | -------------------------------------------------------------------------- |
+| ID / title       | Stable roadmap ID and one-responsibility verb phrase                       |
+| State / owner    | Todo, in progress, review, blocked, done; person or agent                  |
+| Priority / size  | P0–P3 and XS/S/M                                                           |
+| Depends on       | Task IDs; list none if independent                                         |
+| Inputs           | Existing contracts, fixtures, config or API shape                          |
+| Scope            | Exact package/files allowed; explicitly name prohibited neighboring areas  |
+| Result           | Observable code, migration, docs, or artifact                              |
+| Acceptance       | Deterministic behavior and edge conditions                                 |
+| Tests            | Unit, integration, contract, and/or manual checks required                 |
+| Commands         | Exact package test/build/lint commands and required service fixtures       |
+| Contract owner   | Owning contract document/section and downstream consumers                  |
+| Code/schema      | Owning package, repository/service, Prisma model/migration, test locations |
+| Debug checkpoint | First seam to inspect if the check fails                                   |
+| Evidence         | PR, test output, screenshots or trace/run ID                               |
+
+When a task changes an API, event, state transition, queue envelope, persistence owner, or recovery rule, update its contract owner and downstream task dependencies in the same change. A proposed architecture document is not implementation evidence; mark behavior implemented only when the listed tests pass.
 
 ## 3. Dependency map and delivery strategy
 
@@ -54,7 +59,7 @@ Each implementation ticket should copy this structure:
 M0 Repository/bootstrap
  └─ M1 Domain contracts and state machines
      ├─ M2 Persistence and migrations
-     │   ├─ M3 API and event delivery ───────────────┐
+     │   ├─ M3 API and durable event reads ──────────┐
      │   ├─ M4 Runtime loop and checkpoints          │
      │   └─ M5 Model gateway                         │
      ├─ M6 Tool registry and built-in tools          │
@@ -70,6 +75,8 @@ M0 Repository/bootstrap
  M8–M15                       => M16 Deployment/MVP release
  M16                          => M17 Extensibility (later)
 ```
+
+M2-10/M2-11 are prerequisites only for milestones that require generic outbox handlers or multi-destination event delivery. M3 SSE reads durable PostgreSQL events; M3-02 uses the `run.queued` outbox intent and M2-08 run publisher. Do not make generic event delivery an implicit M3 dependency.
 
 The true critical path for the first demonstrable run is M0 → M1 → M2 → M3/M4 → M5 → M6 → M7 → one worker path (M8 local-first) → M11 coding profile → M14 basic telemetry → M15 minimum security → M16. Cloud execution, research ingestion, and memory can proceed in parallel after their contracts and prerequisites are stable, but they are not required to prove the first local coding loop. Do not advertise hybrid completion until both placement paths, transfer policy, event visibility, and recovery are verified.
 
@@ -154,48 +161,55 @@ Task notation: `ID (dependencies; priority; size)`. Priority: P0 blocks the firs
 **Prerequisites:** M0, M1. **Output:** initial Prisma schema, SQL migration(s), repositories owned by modules, outbox dispatcher skeleton.  
 **Boundaries:** `apps/api/prisma`, module-owned repositories and integration tests; raw SQL only for unsupported PostgreSQL features.
 
-| Task  | Input → responsibility → expected result                                                                                                                                                      | Depends / priority / size |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| M2-01 | Scope rules → model tenant/workspace/project and ownership constraints → workspace-owned rows carry or derive authorized scope                                                                | M1-01; P0; S              |
-| M2-02 | M1 task/run statuses → add task/run tables and indexes → schema represents immutable run attempt and placement                                                                                | M2-01; P0; S              |
-| M2-03 | Event contract → add append-only run-event table with unique run sequence and event ID → duplicate writes rejected idempotently                                                               | M2-02; P0; S              |
-| M2-04 | Runtime recovery need → add checkpoint/step records with version and content reference → checkpoint can be loaded by run                                                                      | M2-02; P0; S              |
-| M2-05 | Dispatch boundary → add outbox table and transaction helper → domain state and dispatch intent commit together                                                                                | M2-02; P0; S              |
-| M2-06 | Module ownership map → implement repositories for task/run/step/checkpoint/event/outbox only → services are sole table write path                                                             | M2-02–05; P0; M           |
-| M2-07 | Clean database → add migrate/seed scripts for development fixtures → repeated reset and migrate are deterministic                                                                             | M2-01–06; P0; XS          |
-| M2-08 | Outbox records → implement bounded polling publisher and idempotent mark-published behavior → crash after publish can republish safely                                                        | M2-05,06; P0; S           |
-| M2-09 | Redis empty/lost scenario → implement reconciliation query for unpublished outbox and eligible runs → queue can be rebuilt without duplicating logical dispatches or reviving ineligible runs | M2-08; P1; S              |
+| Task  | Input → responsibility → expected result                                                                                                                                                       | Depends / priority / size |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| M2-01 | Scope rules → model tenant/workspace/project and ownership constraints → workspace-owned rows carry or derive authorized scope                                                                 | M1-01; P0; S              |
+| M2-02 | M1 task/run statuses → add task/run tables and indexes → schema represents immutable run attempt and placement                                                                                 | M2-01; P0; S              |
+| M2-03 | Event contract → add append-only run-event table with unique run sequence and event ID → duplicate writes rejected idempotently                                                                | M2-02; P0; S              |
+| M2-04 | Runtime recovery need → add checkpoint/step records with version and content reference → checkpoint can be loaded by run                                                                       | M2-02; P0; S              |
+| M2-05 | Dispatch boundary → add outbox table and transaction helper → domain state and dispatch intent commit together                                                                                 | M2-02; P0; S              |
+| M2-06 | Module ownership map → implement repositories for task/run/step/checkpoint/event/outbox only → services are sole table write path                                                              | M2-02–05; P0; M           |
+| M2-07 | Clean database → add migrate/seed scripts for development fixtures → repeated reset and migrate are deterministic                                                                              | M2-01–06; P0; XS          |
+| M2-08 | Outbox records → implement bounded polling publisher and idempotent mark-published behavior → crash after publish can republish safely                                                         | M2-05,06; P0; S           |
+| M2-09 | Redis empty/lost scenario → restore never-claimed queued run jobs from durable `run.queued` intent → repeat/concurrent repair converges without creating a generation or reviving claimed work | M2-08; P1; S              |
+| M2-10 | Generic event delivery contract → define destination ownership, per-destination state, retry/dead-letter and idempotency contracts → no consumer can mark another consumer's delivery done     | M2-05,06; P1; S           |
+| M2-11 | Generic outbox delivery → implement typed, fault-isolated, bounded handler dispatch against the M2-10 contract → one bad row cannot block later rows                                           | M2-10; P1; M              |
 
-#### M2-08/M2-09 reconciliation definitions and acceptance criteria
+#### M2 queue and reconciliation definitions
 
-These definitions are part of the queue contract and should be encoded in tests, not left as implementation-specific interpretations.
+The implemented publisher is specifically the BullMQ run-job publisher, not a general domain-event router. The generic fault-isolated dispatcher remains a separate proposed design and is tracked by M2-10/M2-11.
 
-| Term                        | Definition                                                                                                                                                                                                                                                                                                                                                                      |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Unpublished outbox row**  | `published_at IS NULL`. It has not yet been recorded as successfully enqueued. The publisher attempts enqueue and sets `published_at` only after Redis acknowledges the enqueue. A crash after Redis accepts the job but before PostgreSQL is updated may enqueue it again; this is expected at-least-once delivery.                                                            |
-| **Published outbox row**    | `published_at IS NOT NULL`, written after Redis acknowledges enqueue. It is not repeatedly enqueued by the ordinary outbox scan. A separate run reconciliation may still restore a missing job if durable run state says work is eligible.                                                                                                                                      |
-| **Active lease**            | A durable worker lease whose expiry is later than the database's current UTC time and whose fencing token still matches the run's current lease generation. Active means owned; reconciliation must not create a competing job for it.                                                                                                                                          |
-| **Expired or absent lease** | A lease with `expires_at <= database_now()`, or no lease row. It is reclaimable only after a transaction confirms the run is still eligible and advances the dispatch generation/fencing token. A worker with the prior token must be unable to commit.                                                                                                                         |
-| **Eligible run**            | A `queued` run with no active lease, or a `PROVISIONING`/`running` run whose lease is absent or expired and whose checkpoint permits recovery. Policy/placement and retry limits must still permit execution.                                                                                                                                                                   |
-| **Excluded run**            | Every terminal run (`succeeded`, `failed`, `cancelled`, `expired`), every `WAITING_APPROVAL` run, and every explicitly `paused` run. Also exclude runs blocked by policy, placement, exhausted retry/budget limits, or an incompatible worker protocol. Reconciliation must never convert these to queued.                                                                      |
-| **Stable job ID**           | A deterministic identifier for one logical dispatch generation, derived from immutable identifiers such as `run_id` and `dispatch_generation` (and queue name/version if needed). Repeating enqueue for the same generation uses the identical ID. A new generation is created only in the transaction that legitimately reclaims an expired lease or starts an explicit retry. |
-| **Repeat reconciliation**   | Running the reconciler more than once over unchanged durable state has no additional state effect: it creates no extra logical generation, does not change run status/sequence, and produces at most one queued job for each stable job ID. It may safely repair a missing Redis job from PostgreSQL.                                                                           |
+| Term                         | Definition                                                                                                                                                                                                                                                     |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Run-dispatch outbox row**  | An outbox row with aggregate type `run` and event type `run.queued`. The M2-08 scan selects only these rows; unrelated event types are not consumed or marked published by this publisher.                                                                     |
+| **Unpublished run intent**   | `published_at IS NULL`. The publisher enqueues the stable run/generation job before marking the row published. A crash after Redis accepts the job but before PostgreSQL records publication may retry with the same job ID (at-least-once delivery).          |
+| **Never-claimed queued run** | A run with status `QUEUED`, no `WorkerLease` history, and a durable `run.queued` outbox intent. This is the only run state M2-09 currently repairs; it is restoration of an existing intent, not a new execution decision.                                     |
+| **Lease history**            | Any durable lease row for the run, including released or expired leases. M2-09 excludes such runs. Expired `PROVISIONING`/`RUNNING` runs return `recovery-deferred`; generation/fencing do not advance.                                                        |
+| **Stable job ID**            | Deterministic for `run_id` plus `dispatch_generation`. Republish/reconciliation of the same intent uses the same ID; M2-09 never creates a generation.                                                                                                         |
+| **Queue job present**        | A BullMQ job with that ID exists. Current behavior treats retained waiting, active, completed, or failed jobs as present. A failed retained job has no automatic retry/replacement policy yet; define that with durable retry semantics before broad recovery. |
+| **Repeat reconciliation**    | Against unchanged PostgreSQL and Redis state, repeat passes do not change run status, dispatch generation, fencing token, or logical job ID. Multiple reconcilers may race to add the same stable ID; PostgreSQL remains authoritative.                        |
 
-**Acceptance criteria for rebuilding Redis:**
+**Verified M2-09 slice acceptance:**
 
-1. PostgreSQL contains enough information to reconstruct every required job envelope; Redis is allowed to be empty and is never treated as the source of truth.
-2. After Redis is flushed, reconciliation enqueues each eligible unpublished dispatch and each otherwise eligible run whose job is missing, using its stable job ID and a payload reconstructed from PostgreSQL/object references.
-3. Unpublished rows become published only after Redis acknowledges enqueue. Published rows are not blindly re-enqueued on every scan; crash-after-enqueue-before-mark is safely handled by the same stable ID.
-4. Duplicate queue delivery or worker execution cannot create duplicate durable state transitions or side effects: consumers claim a lease transactionally, use a fencing token, and persist idempotently.
-5. Active leases are left alone. Expired leases are reclaimed transactionally with a newer fencing token before dispatch; a stale worker cannot commit after reclaim.
-6. Terminal, `WAITING_APPROVAL`, paused, policy-blocked, placement-ineligible, and retry-exhausted runs produce no job and have no status/event mutation from reconciliation.
-7. Running reconciliation twice against the same database and queue leaves the same eligible job set, outbox publication state, run statuses, and fencing tokens as after the first completed pass.
-8. A run with a missing Redis job but still marked eligible is recovered even if its original outbox row is already published; a run with an active lease is not mistaken for a missing job.
-9. Queue IDs and database uniqueness constraints make concurrent reconcilers converge; a race returns a benign already-exists/claimed result, not a second generation.
+1. Reconcile only `QUEUED` runs with no lease history and a durable `run.queued` intent; missing intent is an explicit per-run error.
+2. Restore a missing BullMQ job from PostgreSQL using its existing generation and deterministic ID. Do not mutate run state or fencing/generation.
+3. Mark unpublished intents only after enqueue acknowledges; enqueue failures leave them unpublished for a later pass.
+4. Repeated publication/reconciliation and duplicate delivery use the same job ID; the worker creates at most one lease for that generation.
+5. Any run with lease history, including an expired lease, is excluded from queued-run reconciliation. In-progress recovery remains deferred.
+6. Only run-dispatch intents are polled; unrelated outbox event types remain untouched and cannot block the run queue.
+7. Concurrent/repeated reconciliation converges to the same run state and logical job ID.
 
-**Required M2-09 tests:** (a) unpublished row + empty Redis enqueues and marks published; (b) enqueue failure leaves row unpublished; (c) simulated crash after Redis acknowledgement and before DB mark retries with the same job ID; (d) published row + deleted Redis job is restored from eligible run state; (e) active lease is not duplicated; (f) expired lease is reclaimed once and stale fencing token is rejected; (g) terminal/approval/paused/policy-blocked/retry-exhausted cases remain unchanged and enqueue nothing; (h) two concurrent reconcilers and two sequential reconciliation passes converge to one job generation; (i) duplicate delivery produces one durable claim/result. Use a disposable Redis and PostgreSQL integration fixture; keep lease-time tests deterministic with an injected clock or controlled database timestamps.
+**Required M2-09 tests:** unpublished run intent publishes and marks; enqueue failure stays unpublished; publish retry reuses stable ID; published-but-missing queued job is restored; repeated reconciliation is stable; concurrent reconcilers converge on one job; bounded keyset pages reach later queued runs; active and released/expired lease history is excluded; missing intent is surfaced while other rows still progress; an orphan outbox intent remains unpublished and raises an integrity error; unrelated outbox types remain unpublished and do not enter the run publisher batch; duplicate delivery creates one lease; expired in-progress lease is explicitly deferred without generation/fencing mutation. Use disposable PostgreSQL and Redis; use controlled database timestamps for lease expiry.
 
-**Tests:** repository integration tests against disposable PostgreSQL; transaction rollback; unique event sequencing; workspace-scope negative case; outbox duplicate delivery; kill/restart dispatcher simulation. **Manual:** clean migration, create row, restart API, inspect durable status; flush Redis and observe republish. **Debug checkpoint:** Prisma migration SQL → DB constraint → repository transaction → outbox publish. **Failure modes:** app-generated sequence race, scope omitted from join, migration drift, mark-published before enqueue. **Gate:** durable records survive API restart and Redis loss; migrations work from empty DB; queue is demonstrably derived.
+**Deferred recovery acceptance:** `PROVISIONING`/`RUNNING` recovery, expired-lease generation advancement, checkpoint compatibility, retry/budget exhaustion, policy/placement re-evaluation, and worker-protocol compatibility are not implemented or verified. Do not report full Redis-loss recovery complete until these durable inputs and transitions have dedicated tests. The injected worker handler also has no concrete runtime/result lifecycle yet; successful completion must durably update run state and release/finalize its lease coherently before recovery can be considered complete.
+
+**Contract-to-code evidence for the current queue slice:** run-intent repository/publisher and BullMQ reconciliation live under `apps/api/src/modules/outbox`; worker claim/fencing lives under `apps/worker/src`; Prisma schema/migrations and API PostgreSQL+Redis integration tests live under `apps/api/prisma`; worker lease integration tests live under `apps/worker/test`. Run `pnpm --filter @lucidity-runtime/api test:integration` and `pnpm --filter @lucidity-runtime/worker test:integration` against disposable PostgreSQL/Redis. A change to run eligibility, envelope, or delivery ownership must update this section, the owning contract in [Interface-and-Domain-Specification.md](./Interface-and-Domain-Specification.md), and the storage/recovery rules in [Database-Vector-Persistence-Strategy.md](./Database-Vector-Persistence-Strategy.md).
+
+The bounded reconciliation page cursor is currently process-local. A restart returns scanning to the oldest page; continued periodic operation reaches later pages, but a durable cursor is needed if repeated restarts must guarantee progress through a backlog.
+
+#### Generic outbox follow-up
+
+M2-10 must first decide whether each outbox row has one destination or requires independent per-destination delivery records. Do not let multiple consumers share `published_at` as if it represented all destinations. M2-11 owns exact type+version routing, payload validation, bounded concurrency, per-row retry/quarantine/dead-letter outcomes, idempotency, and mixed-batch tests; follow the proposal in [fault_isolated_outbox_event_dispatch.md](./fault_isolated_outbox_event_dispatch.md), which is design, not implementation evidence.
 
 ### M3 — API, task lifecycle, and SSE events
 
@@ -203,15 +217,15 @@ These definitions are part of the queue contract and should be encoded in tests,
 **Prerequisites:** M1, M2. **Output:** versioned REST endpoints and resumable SSE contract.  
 **Boundaries:** `apps/api/src/modules/{tasks,events}` and generated/open API schema; no model or worker logic here.
 
-| Task  | Input → responsibility → expected result                                                                               | Depends / priority / size |
-| ----- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| M3-01 | Create-task DTO → validate profile, placement, budgets and scope → invalid values return stable 4xx problem response   | M1-03; P0; S              |
-| M3-02 | Valid request and policy stub → create task/run plus initial event/outbox atomically → returns taskId/runId            | M2-06, M3-01; P0; S       |
-| M3-03 | Task/run repositories → implement task detail/status query → response excludes internal secrets and object keys        | M2-06; P0; XS             |
-| M3-04 | Run lifecycle contract → implement cancel request and idempotency → cancellation event persists exactly once           | M1-02, M2-06; P0; S       |
-| M3-05 | Persisted event stream → expose SSE with event cursor and bounded replay → reconnect resumes after last event ID       | M2-03; P0; S              |
-| M3-06 | API schema → publish OpenAPI and generated request/response fixtures → contract diff visible in review                 | M3-01–05; P1; XS          |
-| M3-07 | Browser/API consumer needs → add minimal health/readiness endpoints → readiness reflects DB and queue dependency state | M0-03; P1; XS             |
+| Task  | Input → responsibility → expected result                                                                                                        | Depends / priority / size  |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| M3-01 | Create-task DTO → validate profile, placement, budgets and scope → invalid values return stable 4xx problem response                            | M1-03; P0; S               |
+| M3-02 | Valid request and policy stub → create task/run plus initial persisted event and `run.queued` dispatch intent atomically → returns taskId/runId | M2-06, M2-08, M3-01; P0; S |
+| M3-03 | Task/run repositories → implement task detail/status query → response excludes internal secrets and object keys                                 | M2-06; P0; XS              |
+| M3-04 | Run lifecycle contract → implement cancel request and idempotency → cancellation event persists exactly once                                    | M1-02, M2-06; P0; S        |
+| M3-05 | Persisted event stream → expose SSE with event cursor and bounded replay → reconnect resumes after last event ID                                | M2-03; P0; S               |
+| M3-06 | API schema → publish OpenAPI and generated request/response fixtures → contract diff visible in review                                          | M3-01–05; P1; XS           |
+| M3-07 | Browser/API consumer needs → add minimal health/readiness endpoints → readiness reflects DB and queue dependency state                          | M0-03; P1; XS              |
 
 **Tests:** HTTP contract tests for valid/invalid requests, authorization scope, cancel idempotency, cursor boundaries, SSE reconnect, event ordering. **Manual:** create a task; reconnect SSE from a copied event ID; compare sequence to DB. **Debug checkpoint:** response validation → service transaction → saved event sequence → SSE cursor. **Failure modes:** SSE from in-memory events only, cursor off by one, leaked stack traces. **Gate:** client can reconstruct current task state and event history using only API and cursor.
 
@@ -296,17 +310,17 @@ These definitions are part of the queue contract and should be encoded in tests,
 **Prerequisites:** M1, M2, M4, M6, M7. **Output:** pairing, heartbeat, lease, local workspace access, Docker sandbox bridge.  
 **Boundaries:** `apps/daemon`, `apps/worker` shared protocol; daemon sees only paired roots; control plane never receives arbitrary filesystem paths.
 
-| Task  | Input → responsibility → expected result                                                                                        | Depends / priority / size |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| M8-01 | Threat boundary → specify daemon permissions and Docker sandbox port → no Docker socket exposed to API                          | M1-06; P0; S              |
-| M8-02 | Pairing secret flow → implement one-time pairing, device identity, revocation → credential rotation tested                      | M7; P0; S                 |
-| M8-03 | Worker protocol → implement heartbeat and capability advertisement → server sees health and protocol version                    | M2, M8-02; P0; S          |
-| M8-04 | Lease contract → acquire/renew/release lease with expiry and fencing token → stale token cannot commit                          | M2, M8-03; P0; S          |
-| M8-05 | Job envelope → daemon polls/streams eligible jobs outbound → no inbound arbitrary command endpoint                              | M8-04; P0; S              |
-| M8-06 | Workspace allowlist → register explicit roots and resolve paths safely → access outside approved root impossible                | M6-05, M8-02; P0; S       |
-| M8-07 | Docker boundary → run one fixed sandbox image as non-root with read-only root and resource limits → only scoped workspace mount | M8-01,06; P0; M           |
-| M8-08 | Common worker adapter → call runtime with scoped dependencies and emit idempotent events/results → protocol contract passes     | M4, M8-03–07; P0; M       |
-| M8-09 | Offline behavior → pause/expire local-only run without cloud reassignment → UI/API shows actionable state                       | M7-02, M8-04; P0; S       |
+| Task  | Input → responsibility → expected result                                                                                                                         | Depends / priority / size |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| M8-01 | Threat boundary → specify daemon permissions and Docker sandbox port → no Docker socket exposed to API                                                           | M1-06; P0; S              |
+| M8-02 | Pairing secret flow → implement one-time pairing, device identity, revocation → credential rotation tested                                                       | M7; P0; S                 |
+| M8-03 | Worker protocol → implement heartbeat and capability advertisement → server sees health and protocol version                                                     | M2, M8-02; P0; S          |
+| M8-04 | Existing PostgreSQL lease/fencing foundation → bind claims/renewal/release to authenticated worker identity and protocol eligibility → stale token cannot commit | M2, M8-03; P0; S          |
+| M8-05 | Job envelope → daemon polls/streams eligible jobs outbound → no inbound arbitrary command endpoint                                                               | M8-04; P0; S              |
+| M8-06 | Workspace allowlist → register explicit roots and resolve paths safely → access outside approved root impossible                                                 | M6-05, M8-02; P0; S       |
+| M8-07 | Docker boundary → run one fixed sandbox image as non-root with read-only root and resource limits → only scoped workspace mount                                  | M8-01,06; P0; M           |
+| M8-08 | Common worker adapter → call runtime with scoped dependencies; persist fenced result/status/events and finalize lease coherently → protocol contract passes      | M4, M8-03–07; P0; M       |
+| M8-09 | Offline behavior → pause/expire local-only run without cloud reassignment → UI/API shows actionable state                                                        | M7-02, M8-04; P0; S       |
 
 **Tests:** protocol contract, lease fencing, daemon reconnect, revocation, workspace traversal/symlink, container limits, duplicate event. **Manual:** pair device, approve one temp folder, run read-only task, revoke device, confirm next call denied. **Debug checkpoint:** pairing → eligibility → lease/fence → sandbox mount → event acknowledgement. **Failure modes:** ambient host credentials, stale worker writing after lease expiry, daemon reconnect duplicating side effects. **Gate:** local-only run can complete/resume safely and cannot escape allowlisted workspace.
 
@@ -316,15 +330,15 @@ These definitions are part of the queue contract and should be encoded in tests,
 **Prerequisites:** M1, M2, M7, M8 common protocol, M10 artifact references (staging subset). **Output:** worker image, scheduler eligibility, cloud execution and result return.  
 **Boundaries:** `apps/cloud-worker`, deployment image definitions, object-store access service; no database credentials in job container.
 
-| Task  | Input → responsibility → expected result                                                                                  | Depends / priority / size |
-| ----- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| M9-01 | Threat/egress policy → define cloud worker capability profile → default deny egress and no host mounts                    | M7; P0; S                 |
-| M9-02 | Shared job protocol → build minimal non-root worker image → protocol/version health check                                 | M8-01, M0; P1; S          |
-| M9-03 | Eligible run record → schedule cloud job only after policy allows cloud placement → durable dispatch with outbox          | M2, M7; P0; S             |
-| M9-04 | Artifact references → download only short-lived scoped inputs and verify checksum → no broad bucket credentials           | M10-01, M9-01; P0; S      |
-| M9-05 | Worker job → invoke same runtime and upload bounded result manifest → events/results idempotent                           | M4, M9-02–04; P1; M       |
-| M9-06 | Hybrid transfer request → require visible policy decision and audit for each transferred artifact → exact hashes recorded | M7-02, M9-04; P0; S       |
-| M9-07 | Worker loss → expire lease, fence old worker and resume last safe checkpoint → at-least-once safe behavior                | M8-04, M9-05; P1; S       |
+| Task  | Input → responsibility → expected result                                                                                                                                      | Depends / priority / size               |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| M9-01 | Threat/egress policy → define cloud worker capability profile → default deny egress and no host mounts                                                                        | M7; P0; S                               |
+| M9-02 | Shared job protocol → build minimal non-root worker image → protocol/version health check                                                                                     | M8-01, M0; P1; S                        |
+| M9-03 | Eligible run record → schedule cloud job only after policy allows cloud placement → durable dispatch with outbox                                                              | M2, M7; P0; S                           |
+| M9-04 | Artifact references → download only short-lived scoped inputs and verify checksum → no broad bucket credentials                                                               | M10-01, M9-01; P0; S                    |
+| M9-05 | Worker job → invoke same runtime and upload bounded result manifest → events/results idempotent                                                                               | M4, M9-02–04; P1; M                     |
+| M9-06 | Hybrid transfer request → require visible policy decision and audit for each transferred artifact → exact hashes recorded                                                     | M7-02, M9-04; P0; S                     |
+| M9-07 | Worker loss → verify checkpoint, retry/budget, policy/placement and protocol eligibility before fencing and resuming; otherwise remain deferred → at-least-once safe behavior | M4-03,05, M7-02,06, M8-04, M9-05; P1; S |
 
 **Tests:** image contract; no DB credential; egress deny; presigned URL scope/expiry; hash mismatch; stale lease; explicit local-to-cloud denial/approval. **Manual:** run cloud-only fixture; inspect transferred hashes and logs; attempt to reach disallowed destination. **Debug checkpoint:** policy placement → outbox/job → artifact authorization → worker result/fence. **Failure modes:** cloud fallback for local-only, broad storage URL, duplicated non-idempotent command. **Gate:** cloud path demonstrably isolated and placement/transfer visible and auditable.
 
@@ -428,18 +442,18 @@ These definitions are part of the queue contract and should be encoded in tests,
 **Prerequisites:** M7–M14. **Output:** threat model, adversarial tests, recovery/revocation/retention controls, security review record.  
 **Boundaries:** focused changes in auth, policy, daemon, workers, parser, storage, logging; every change gets its own task/PR.
 
-| Task   | Input → responsibility → expected result                                                                                             | Depends / priority / size |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
-| M15-01 | Architecture trust boundaries → update threat model with assets, attacker, mitigations and residual risk → reviewable table          | M0–M14; P0; S             |
-| M15-02 | API auth mode → implement authentication, workspace authorization and rate limits → cross-scope requests denied                      | M3; P0; M                 |
-| M15-03 | Browser auth model → configure CSRF/CORS/cookie protections as applicable → negative tests pass                                      | M15-02; P0; S             |
-| M15-04 | Secret handling map → ensure provider/tool secrets remain in secret manager/keychain and are scoped → rotation/revocation verified   | M5, M6, M8; P0; S         |
-| M15-05 | Sandbox profile → verify non-root, read-only root, dropped caps, CPU/memory/disk/process/time limits → escape probes fail            | M8, M9; P0; M             |
-| M15-06 | Network policy → default-deny worker egress; explicit research destinations → denied destination fixture                             | M7, M9, M12; P0; S        |
-| M15-07 | Upload threat cases → test MIME spoof, zip traversal/bomb, parser timeout and malformed docs → bounded failure, original preserved   | M10; P0; S                |
-| M15-08 | Data lifecycle → implement configurable retention and deletion/reconciliation for DB, object, vectors, local cache → evidence report | M10, M13; P1; M           |
-| M15-09 | Recovery scenario → restore DB/object manifest, apply deletion ledger, rebuild Redis from outbox → timed runbook                     | M2, M10, M14; P1; M       |
-| M15-10 | Security regression → add injection/approval bypass/stale lease/path escape test set → CI blocks regressions                         | M7–M15; P0; M             |
+| Task   | Input → responsibility → expected result                                                                                                                         | Depends / priority / size |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| M15-01 | Architecture trust boundaries → update threat model with assets, attacker, mitigations and residual risk → reviewable table                                      | M0–M14; P0; S             |
+| M15-02 | API auth mode → implement authentication, workspace authorization and rate limits → cross-scope requests denied                                                  | M3; P0; M                 |
+| M15-03 | Browser auth model → configure CSRF/CORS/cookie protections as applicable → negative tests pass                                                                  | M15-02; P0; S             |
+| M15-04 | Secret handling map → ensure provider/tool secrets remain in secret manager/keychain and are scoped → rotation/revocation verified                               | M5, M6, M8; P0; S         |
+| M15-05 | Sandbox profile → verify non-root, read-only root, dropped caps, CPU/memory/disk/process/time limits → escape probes fail                                        | M8, M9; P0; M             |
+| M15-06 | Network policy → default-deny worker egress; explicit research destinations → denied destination fixture                                                         | M7, M9, M12; P0; S        |
+| M15-07 | Upload threat cases → test MIME spoof, zip traversal/bomb, parser timeout and malformed docs → bounded failure, original preserved                               | M10; P0; S                |
+| M15-08 | Data lifecycle → implement configurable retention and deletion/reconciliation for DB, object, vectors, local cache → evidence report                             | M10, M13; P1; M           |
+| M15-09 | Recovery scenario → restore DB/object manifest, apply deletion ledger, rebuild supported Redis dispatch state, surface deferred in-progress runs → timed runbook | M2-09, M10, M14; P1; M    |
+| M15-10 | Security regression → add injection/approval bypass/stale lease/path escape test set → CI blocks regressions                                                     | M7–M15; P0; M             |
 
 **Tests/manual:** cross-workspace access; prompt injection cannot grant capability; approval digest tamper; revoked daemon; stale fence; denied egress; container limits; object deletion reconciliation; restore drill. **Debug checkpoint:** identify boundary and principal for each denied action; confirm denial is recorded without leaking. **Failure modes:** trusting prompt instructions, credentials in model context, insecure local defaults, deletion only from SQL. **Gate:** security owner signs residual-risk review; high-impact and cross-scope negative cases pass; restore/revocation procedures are executable.
 

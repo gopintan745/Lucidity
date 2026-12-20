@@ -58,6 +58,10 @@ test(
       await new Promise((resolve) => setTimeout(resolve, 1_600));
 
       assert.equal(
+        (await prisma.run.findUniqueOrThrow({ where: { id: fixture.run.id } })).status,
+        'PROVISIONING',
+      );
+      assert.equal(
         (await repository.claimDispatch(message, randomUUID(), 60_000)).status,
         'active',
       );
@@ -115,7 +119,7 @@ test(
 );
 
 test(
-  'expired leases advance generation and fencing before a new claim',
+  'expired leases defer in-progress recovery until eligibility is durable',
   { skip: !process.env.DATABASE_URL },
   async () => {
     const fixture = await createRunFixture();
@@ -136,37 +140,23 @@ test(
       `;
       assert.equal(await repository.isLeaseCurrent(firstClaim.lease), false);
 
-      const reclaimed = await repository.claimDispatch(firstMessage, randomUUID(), 60_000);
-      assert.equal(reclaimed.status, 'rescheduled');
-      if (reclaimed.status !== 'rescheduled') {
-        return;
-      }
-      assert.equal(reclaimed.message.dispatchGeneration, 2);
-      assert.equal(reclaimed.message.jobId, runDispatchJobId(fixture.run.id, 2));
-
-      const secondClaim = await repository.claimDispatch(reclaimed.message, randomUUID(), 60_000);
-      assert.equal(secondClaim.status, 'claimed');
-      if (secondClaim.status !== 'claimed') {
-        return;
-      }
-      assert.equal(secondClaim.lease.fencingToken, 2);
-      assert.equal(await repository.isLeaseCurrent(firstClaim.lease), false);
-      assert.equal(await repository.isLeaseCurrent(secondClaim.lease), true);
       assert.equal(
         (await repository.claimDispatch(firstMessage, randomUUID(), 60_000)).status,
-        'rescheduled',
+        'recovery-deferred',
       );
-      assert.equal(
-        (await prisma.run.findUniqueOrThrow({ where: { id: fixture.run.id } })).dispatchGeneration,
-        2,
-      );
+      const runAfterExpiredDelivery = await prisma.run.findUniqueOrThrow({
+        where: { id: fixture.run.id },
+      });
+      assert.equal(runAfterExpiredDelivery.status, 'PROVISIONING');
+      assert.equal(runAfterExpiredDelivery.dispatchGeneration, 1);
+      assert.equal(runAfterExpiredDelivery.fencingToken, 1n);
 
       await prisma.run.update({
         where: { id: fixture.run.id },
         data: { status: 'SUCCEEDED' },
       });
       assert.equal(
-        (await repository.claimDispatch(reclaimed.message, randomUUID(), 60_000)).status,
+        (await repository.claimDispatch(firstMessage, randomUUID(), 60_000)).status,
         'ineligible',
       );
     } finally {

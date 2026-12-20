@@ -22,20 +22,20 @@ Implementation baseline. Modular NestJS/TypeScript control plane; PostgreSQL thr
 
 Identifiers are opaque UUIDs (string at API boundaries). Timestamps are UTC RFC 3339. Tenant/user ownership is represented explicitly even for a personal deployment so authorization does not depend on deployment shape.
 
-| Entity          | Key fields                                                                         | Relationships / notes                                                                              |
-| --------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| AgentDefinition | id, slug, version, status, instructions, modelProfile, toolBindings, limits        | Immutable published version; owned by tenant; referenced by Task and snapshotted by Run.           |
-| Task            | id, ownerId, projectId?, agentRef, objective, placement, status, createdAt         | User objective. Has 1..N Runs; optional idempotency key unique per owner.                          |
-| Run             | id, taskId, attempt, status, agentSnapshot, policyVersion, workerId?, leaseUntil?  | One execution attempt. Has Steps, Events, Approvals, Artifacts, ContextSnapshot.                   |
-| Step            | id, runId, sequence, kind, status, inputRef?, outputRef?, startedAt?, endedAt?     | Ordered unit: model, tool, approval, backend, or evaluation. Step attempts retain failure history. |
-| ToolDefinition  | id, name, version, inputSchema, outputSchema, capabilities, placement              | Registered contract; runtime adapter implementation is separate.                                   |
-| ToolInvocation  | id, runId, stepId, toolRef, callKey, status, resultRef?                            | Deduplication and audit record for each execution request.                                         |
-| Worker          | id, kind, capabilities, placement, status, lastHeartbeatAt, version                | Registered local daemon or cloud worker. Leases are short-lived and renewable.                     |
-| Approval        | id, runId, action, summary, risk, status, expiresAt, decidedBy?                    | Binds decision to exact action digest and policy version.                                          |
-| Artifact        | id, runId, logicalPath, mediaType, size, checksum, storageRef, provenance          | Immutable content version; metadata in PostgreSQL, bytes in object/local artifact storage.         |
-| MemoryRecord    | id, scope, kind, contentRef, provenance, sensitivity, expiresAt?                   | Working/episodic/semantic/project scope; retrieval is policy-filtered.                             |
-| Policy          | id, version, rules, status                                                         | Versioned decision rules for tool, placement, egress, resource, and promotion decisions.           |
-| DomainEvent     | id, aggregateType, aggregateId, sequence, type, schemaVersion, occurredAt, payload | Transactional outbox event; payload excludes secrets and unnecessary raw content.                  |
+| Entity          | Key fields                                                                         | Relationships / notes                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| AgentDefinition | id, slug, version, status, instructions, modelProfile, toolBindings, limits        | Immutable published version; owned by tenant; referenced by Task and snapshotted by Run.                                   |
+| Task            | id, ownerId, projectId?, agentRef, objective, placement, status, createdAt         | User objective. Has 1..N Runs; optional idempotency key unique per owner.                                                  |
+| Run             | id, taskId, attempt, status, agentSnapshot, policyVersion, workerId?, leaseUntil?  | One execution attempt. Has Steps, Events, Approvals, Artifacts, ContextSnapshot.                                           |
+| Step            | id, runId, sequence, kind, status, inputRef?, outputRef?, startedAt?, endedAt?     | Ordered unit: model, tool, approval, backend, or evaluation. Step attempts retain failure history.                         |
+| ToolDefinition  | id, name, version, inputSchema, outputSchema, capabilities, placement              | Registered contract; runtime adapter implementation is separate.                                                           |
+| ToolInvocation  | id, runId, stepId, toolRef, callKey, status, resultRef?                            | Deduplication and audit record for each execution request.                                                                 |
+| Worker          | id, kind, capabilities, placement, status, lastHeartbeatAt, version                | Registered local daemon or cloud worker. Leases are short-lived and renewable.                                             |
+| Approval        | id, runId, action, summary, risk, status, expiresAt, decidedBy?                    | Binds decision to exact action digest and policy version.                                                                  |
+| Artifact        | id, runId, logicalPath, mediaType, size, checksum, storageRef, provenance          | Immutable content version; metadata in PostgreSQL, bytes in object/local artifact storage.                                 |
+| MemoryRecord    | id, scope, kind, contentRef, provenance, sensitivity, expiresAt?                   | Working/episodic/semantic/project scope; retrieval is policy-filtered.                                                     |
+| Policy          | id, version, rules, status                                                         | Versioned decision rules for tool, placement, egress, resource, and promotion decisions.                                   |
+| DomainEvent     | id, aggregateType, aggregateId, sequence, type, schemaVersion, occurredAt, payload | Durable domain event; `run.queued` has a run-dispatch outbox intent. Payload excludes secrets and unnecessary raw content. |
 
 ### 2.1 Value objects and enums
 
@@ -400,7 +400,7 @@ export interface RuntimeError {
 | Approval     | pending → approved \| rejected \| expired \| cancelled                                                                     | Decision binds actionDigest, actor, policy version, and expiry; changed action requires new approval.                 |
 | Worker lease | issued → renewed* → completed \| revoked \| expired                                                                        | Worker must hold current lease and fencing token to report mutations; heartbeat cannot extend past run deadline.      |
 
-Invariants: one active lease per run; monotonic aggregate sequence; tenant ownership checked on every read/write; cancellation is idempotent and propagates to active tool/backend; policy is re-evaluated at action time; stale approval or worker fencing token is rejected; artifact publication occurs only after checksum verification; promotion to canonical project requires explicit user action and base-version match.
+Invariants: one active lease per run; monotonic aggregate sequence; tenant ownership checked on every read/write; cancellation is idempotent and propagates to active tool/backend; policy is re-evaluated at action time; stale approval or worker fencing token is rejected; artifact publication occurs only after checksum verification; promotion to canonical project requires explicit user action and base-version match. The current worker adapter claims only `QUEUED` runs and transitions them to `PROVISIONING`; expired in-progress lease recovery is deferred until eligibility and checkpoint-resume contracts are durable.
 
 ## 5. HTTP API contracts
 
@@ -438,7 +438,7 @@ Idempotency-Key: 1f0...opaque
 
 ## 6. Event schemas and delivery
 
-Publish committed events via transactional outbox. Delivery is at least once; consumers deduplicate on event id and enforce aggregate sequence. SSE reconnect uses Last-Event-ID; authorization is rechecked for each subscription. Schema versions are additive within a major contract; breaking changes use a new event type or explicit version and consumer migration window.
+Persist committed events in PostgreSQL with their domain transaction. Any asynchronous delivery is at least once and its consumers deduplicate on event ID and enforce aggregate sequence. The currently implemented outbox delivery is the `run.queued` BullMQ job only; generic event dispatch has a separate planned contract. SSE reconnect uses Last-Event-ID; authorization is rechecked for each subscription. Schema versions are additive within a major contract; breaking changes use a new event type or explicit version and consumer migration window.
 
 ```typescript
 {
@@ -450,7 +450,7 @@ Publish committed events via transactional outbox. Delivery is at least once; co
 }
 ```
 
-Never place credentials, raw secrets, full private document text, or unrestricted storage URLs in events. Use stable references and authorized fetch APIs. MVP event transport is PostgreSQL outbox → Redis/BullMQ notification → SSE; PostgreSQL remains the durable event source.
+Never place credentials, raw secrets, full private document text, or unrestricted storage URLs in events. Use stable references and authorized fetch APIs. PostgreSQL is the durable event source, and SSE reads from its event cursor. The current BullMQ transport carries run-dispatch jobs only; it is not a generic event-to-SSE notifier. `published_at` records that run-queue delivery only. Generic event routing needs separately owned per-destination state and is tracked as M2-10/M2-11 in [Implementation-Roadmap.md](./Implementation-Roadmap.md).
 
 ## 7. Local-cloud worker protocol
 

@@ -1,18 +1,16 @@
-import { randomUUID } from 'node:crypto';
-
 import type { PrismaClient } from '@prisma/client';
 import {
   parseUuid,
   parseUtcTimestamp,
-  runDispatchJobId,
   type RunDispatchMessage,
   type WorkerLease,
 } from '@lucidity-runtime/contracts';
 
 type ClaimResult =
   | { readonly status: 'claimed'; readonly lease: WorkerLease }
-  | { readonly status: 'active' | 'duplicate' | 'ineligible' | 'stale' }
-  | { readonly status: 'rescheduled'; readonly message: RunDispatchMessage };
+  | {
+      readonly status: 'active' | 'duplicate' | 'ineligible' | 'stale' | 'recovery-deferred';
+    };
 
 interface LockedRun {
   readonly id: string;
@@ -65,21 +63,6 @@ export class RunLeaseRepository {
         return { status: 'ineligible' };
       }
 
-      if (run.dispatchGeneration > message.dispatchGeneration) {
-        return {
-          status: 'rescheduled',
-          message: {
-            jobId: runDispatchJobId(parseUuid(run.id), run.dispatchGeneration),
-            runId: parseUuid(run.id),
-            workspaceId: parseUuid(run.workspaceId),
-            attempt: run.attempt,
-            dispatchGeneration: run.dispatchGeneration,
-            leaseRequestId: parseUuid(run.leaseRequestId),
-            schemaVersion: message.schemaVersion,
-          },
-        };
-      }
-
       if (run.dispatchGeneration !== message.dispatchGeneration) {
         return { status: 'stale' };
       }
@@ -97,37 +80,10 @@ export class RunLeaseRepository {
         orderBy: { fencingToken: 'desc' },
       });
 
-      if (currentLease && currentLease.expiresAt > now) {
-        return { status: 'active' };
-      }
-
       if (currentLease) {
-        await transaction.workerLease.update({
-          where: { id: currentLease.id },
-          data: { releasedAt: now },
-        });
-        const nextGeneration = run.dispatchGeneration + 1;
-        const nextLeaseRequestId = parseUuid(randomUUID());
-        await transaction.run.update({
-          where: { id: run.id },
-          data: {
-            dispatchGeneration: nextGeneration,
-            leaseRequestId: nextLeaseRequestId,
-          },
-        });
-
-        return {
-          status: 'rescheduled',
-          message: {
-            jobId: runDispatchJobId(parseUuid(run.id), nextGeneration),
-            runId: parseUuid(run.id),
-            workspaceId: parseUuid(run.workspaceId),
-            attempt: run.attempt,
-            dispatchGeneration: nextGeneration,
-            leaseRequestId: nextLeaseRequestId,
-            schemaVersion: message.schemaVersion,
-          },
-        };
+        return currentLease.expiresAt > now
+          ? { status: 'active' }
+          : { status: 'recovery-deferred' };
       }
 
       const priorLease = await transaction.workerLease.findUnique({
@@ -138,6 +94,10 @@ export class RunLeaseRepository {
         return { status: 'duplicate' };
       }
 
+      if (run.status !== 'queued') {
+        return { status: 'recovery-deferred' };
+      }
+
       const nextFencingToken = run.fencingToken + 1n;
       if (nextFencingToken > BigInt(Number.MAX_SAFE_INTEGER)) {
         throw new RangeError(`Run ${run.id} exhausted safe fencing token values`);
@@ -146,7 +106,10 @@ export class RunLeaseRepository {
 
       await transaction.run.update({
         where: { id: run.id },
-        data: { fencingToken: nextFencingToken },
+        data: {
+          status: 'PROVISIONING',
+          fencingToken: nextFencingToken,
+        },
       });
       const lease = await transaction.workerLease.create({
         data: {
