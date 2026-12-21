@@ -29,6 +29,40 @@ export class TaskRepository {
     });
   }
 
+  findDetail(scope: TaskScope) {
+    return this.database.task.findFirst({
+      where: {
+        id: scope.taskId,
+        tenantId: scope.tenantId,
+        workspaceId: scope.workspaceId,
+      },
+      select: {
+        id: true,
+        createdBy: true,
+        projectId: true,
+        profileId: true,
+        userMessage: true,
+        placement: true,
+        status: true,
+        createdAt: true,
+        runs: {
+          orderBy: [{ attempt: 'desc' }],
+          select: {
+            id: true,
+            attempt: true,
+            status: true,
+            placement: true,
+            agentVersion: true,
+            policySnapshot: true,
+            createdAt: true,
+            startedAt: true,
+            endedAt: true,
+          },
+        },
+      },
+    });
+  }
+
   async updateStatus(
     scope: TaskScope,
     expectedStatus: TaskStatus,

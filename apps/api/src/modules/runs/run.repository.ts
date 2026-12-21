@@ -25,6 +25,40 @@ export class RunRepository {
     });
   }
 
+  findDetail(scope: RunScope) {
+    return this.database.run.findFirst({
+      where: {
+        id: scope.runId,
+        tenantId: scope.tenantId,
+        workspaceId: scope.workspaceId,
+      },
+      select: {
+        id: true,
+        taskId: true,
+        attempt: true,
+        status: true,
+        placement: true,
+        agentVersion: true,
+        policySnapshot: true,
+        task: {
+          select: { profileId: true },
+        },
+        createdAt: true,
+        startedAt: true,
+        endedAt: true,
+        workerLeases: {
+          where: { releasedAt: null },
+          orderBy: [{ expiresAt: 'desc' }],
+          take: 1,
+          select: {
+            workerId: true,
+            expiresAt: true,
+          },
+        },
+      },
+    });
+  }
+
   async updateStatus(
     scope: RunScope,
     expectedStatus: RunStatus,

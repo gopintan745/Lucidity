@@ -18,7 +18,7 @@ export interface CreateTaskHttpInput {
 export interface ApiProblem {
   readonly type: string;
   readonly title: string;
-  readonly status: 400 | 409;
+  readonly status: 400 | 404 | 409;
   readonly code: string;
   readonly detail: string;
   readonly field?: string;
