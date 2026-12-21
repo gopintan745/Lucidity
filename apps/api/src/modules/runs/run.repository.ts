@@ -9,6 +9,12 @@ export class RunRepository {
     return this.database.run.create({ data: input });
   }
 
+  findFirstAttempt(taskId: string): Promise<Run | null> {
+    return this.database.run.findFirst({
+      where: { taskId, attempt: 1 },
+    });
+  }
+
   findScoped(scope: RunScope): Promise<Run | null> {
     return this.database.run.findFirst({
       where: {

@@ -9,6 +9,16 @@ export class TaskRepository {
     return this.database.task.create({ data: input });
   }
 
+  findByIdempotency(
+    tenantId: string,
+    createdBy: string,
+    idempotencyKey: string,
+  ): Promise<Task | null> {
+    return this.database.task.findFirst({
+      where: { tenantId, createdBy, idempotencyKey },
+    });
+  }
+
   findScoped(scope: TaskScope): Promise<Task | null> {
     return this.database.task.findFirst({
       where: {
