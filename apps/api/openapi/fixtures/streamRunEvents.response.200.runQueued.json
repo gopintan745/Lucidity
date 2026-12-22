@@ -1,0 +1,7 @@
+{
+  "operationId": "streamRunEvents",
+  "kind": "response",
+  "status": 200,
+  "contentType": "text/event-stream",
+  "body": "id: 00000000-0000-4000-8000-000000000022\nevent: run.queued\ndata: {\"id\":\"00000000-0000-4000-8000-000000000022\",\"type\":\"run.queued\",\"schemaVersion\":1,\"aggregate\":{\"type\":\"run\",\"id\":\"00000000-0000-4000-8000-000000000011\",\"sequence\":1},\"occurredAt\":\"2026-12-22T12:00:00.000Z\",\"tenantId\":\"00000000-0000-4000-8000-000000000001\",\"traceId\":\"00000000-0000-4000-8000-000000000023\",\"data\":{\"runId\":\"00000000-0000-4000-8000-000000000011\",\"taskId\":\"00000000-0000-4000-8000-000000000010\",\"attempt\":1}}\n\n"
+}

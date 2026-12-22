@@ -404,36 +404,38 @@ Invariants: one active lease per run; monotonic aggregate sequence; tenant owner
 
 ## 5. HTTP API contracts
 
-Base path /v1. JSON request/response envelopes. Errors use RFC 9457-style problem details with stable code. Every mutating request accepts Idempotency-Key (required for task creation and approval decision); responses include requestId and resource version/ETag where applicable.
+Base path /v1. The table includes implemented and planned operations; the published [OpenAPI schema](../apps/api/openapi/openapi.json) is authoritative for implemented task/run/event routes. Their errors use problem details with stable codes, and their responses do not currently add `requestId` or ETag fields. The implemented task-creation request requires an `idempotencyKey` property in its JSON body. Authentication and tenant/workspace scope are resolved server-side; clients must not supply identity headers.
 
-| Method and path                | Request                                     | Success response                                                             |
-| ------------------------------ | ------------------------------------------- | ---------------------------------------------------------------------------- |
-| POST /tasks                    | CreateTaskInput                             | 201 { task, run? } — creation queues initial run unless deferRun=true.       |
-| GET /tasks/{taskId}            | —                                           | 200 { task, runs[] }                                                         |
-| POST /tasks/{taskId}/runs      | { reason? }                                 | 202 { run } — creates new attempt.                                           |
-| GET /runs/{runId}              | —                                           | 200 { run, steps, approvals, artifacts }                                     |
-| POST /runs/{runId}/pause       | { reason? }                                 | 200 { run } — only if backend supports safe pause.                           |
-| POST /runs/{runId}/resume      | { }                                         | 202 { run }                                                                  |
-| POST /runs/{runId}/cancel      | { reason? }                                 | 202 { run }                                                                  |
-| GET /runs/{runId}/events       | SSE query: after?                           | text/event-stream of authorized EventEnvelope records.                       |
-| POST /approvals/{id}/decision  | { decision, comment? } + If-Match           | 200 { approval }                                                             |
-| GET /artifacts/{id}            | —                                           | 307 scoped short-lived URL or streamed content; metadata via ?metadata=true. |
-| POST /projects/{id}/promotions | { runId, artifactIds, expectedBaseVersion } | 202 { promotion } — explicit promotion operation.                            |
+| Method and path                | Request                                         | Success response                                                                                                            |
+| ------------------------------ | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| POST /tasks                    | CreateTaskRequest (`idempotencyKey` in body)    | 201 { taskId, runId } — task, queued run, initial event, and dispatch intent are created atomically.                        |
+| GET /tasks/{taskId}            | —                                               | 200 task detail object with `runs[]`, scoped to the authenticated workspace.                                                |
+| POST /tasks/{taskId}/runs      | { reason? }                                     | 202 { run } — creates new attempt.                                                                                          |
+| GET /runs/{runId}              | —                                               | 200 public run detail object; internal policy snapshots and object keys are omitted.                                        |
+| POST /runs/{runId}/pause       | { reason? }                                     | 200 { run } — only if backend supports safe pause.                                                                          |
+| POST /runs/{runId}/resume      | { }                                             | 202 { run }                                                                                                                 |
+| POST /runs/{runId}/cancel      | { reason? }                                     | 202 { run } — repeated cancellation is idempotent.                                                                          |
+| GET /runs/{runId}/events       | SSE query: `after` UUID or `Last-Event-ID` UUID | text/event-stream of persisted EventEnvelope records; Last-Event-ID takes precedence and replay is paged in sequence order. |
+| POST /approvals/{id}/decision  | { decision, comment? } + If-Match               | 200 { approval }                                                                                                            |
+| GET /artifacts/{id}            | —                                               | 307 scoped short-lived URL or streamed content; metadata via ?metadata=true.                                                |
+| POST /projects/{id}/promotions | { runId, artifactIds, expectedBaseVersion }     | 202 { promotion } — explicit promotion operation.                                                                           |
 
 ```typescript
 // Create task example
 POST /v1/tasks
-Idempotency-Key: 1f0...opaque
 {
-  "projectId":"uuid", "agent":{"id":"uuid","version":"1.2.0"},
+  "workspaceId":"uuid", "projectId":"uuid",
+  "agent":{"id":"uuid","version":"1.2.0"},
   "objective":"Summarize the supplied papers and compare methods",
-  "placement":"local_only", "inputArtifactIds":["uuid"]
+  "placement":"local", "idempotencyKey":"opaque-request-key"
 }
-// 201: { "task": {"id":"...","status":"queued", ...}, "run":{"id":"...","status":"queued"} }
+// 201: { "taskId":"...", "runId":"..." }
 
-// Error example
-{ "type":"https://runtime/errors/policy-denied", "title":"Action denied", "status":403,
-  "code":"POLICY_ACTION_DENIED", "retryable":false, "requestId":"..." }
+// Error example: unsupported task placement
+{ "type":"https://lucidity.dev/problems/validation-placement-invalid",
+  "title":"Invalid placement", "status":400,
+  "code":"VALIDATION_PLACEMENT_INVALID",
+  "detail":"placement must be one of: local, cloud, hybrid.", "field":"placement" }
 ```
 
 ## 6. Event schemas and delivery

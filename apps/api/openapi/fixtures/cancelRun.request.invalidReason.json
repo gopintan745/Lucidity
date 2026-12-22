@@ -1,0 +1,12 @@
+{
+  "operationId": "cancelRun",
+  "kind": "request",
+  "method": "POST",
+  "path": "/v1/runs/00000000-0000-4000-8000-000000000011/cancel",
+  "headers": {},
+  "query": {},
+  "contentType": "application/json",
+  "body": {
+    "reason": 42
+  }
+}

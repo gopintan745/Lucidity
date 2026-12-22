@@ -1,0 +1,13 @@
+{
+  "operationId": "cancelRun",
+  "kind": "response",
+  "status": 401,
+  "contentType": "application/problem+json",
+  "body": {
+    "type": "https://lucidity.dev/problems/authentication-required",
+    "title": "Authentication required",
+    "status": 401,
+    "code": "AUTHENTICATION_REQUIRED",
+    "detail": "Authentication is required to access this resource."
+  }
+}

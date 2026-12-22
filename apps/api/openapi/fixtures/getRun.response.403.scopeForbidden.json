@@ -1,0 +1,13 @@
+{
+  "operationId": "getRun",
+  "kind": "response",
+  "status": 403,
+  "contentType": "application/problem+json",
+  "body": {
+    "type": "https://lucidity.dev/problems/scope-forbidden",
+    "title": "Access denied",
+    "status": 403,
+    "code": "SCOPE_FORBIDDEN",
+    "detail": "The requested workspace is not available to this actor."
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "operationId": "cancelRun",
+  "kind": "response",
+  "status": 400,
+  "contentType": "application/problem+json",
+  "body": {
+    "type": "https://lucidity.dev/problems/validation-cancel-reason-invalid",
+    "title": "Invalid cancel reason",
+    "status": 400,
+    "code": "VALIDATION_CANCEL_REASON_INVALID",
+    "detail": "reason must be a string.",
+    "field": "reason"
+  }
+}

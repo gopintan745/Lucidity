@@ -1,0 +1,12 @@
+{
+  "operationId": "streamRunEvents",
+  "kind": "request",
+  "method": "GET",
+  "path": "/v1/runs/00000000-0000-4000-8000-000000000011/events",
+  "headers": {
+    "Last-Event-ID": "00000000-0000-4000-8000-000000000021"
+  },
+  "query": {
+    "after": "00000000-0000-4000-8000-000000000020"
+  }
+}

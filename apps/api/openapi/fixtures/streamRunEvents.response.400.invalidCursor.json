@@ -1,0 +1,14 @@
+{
+  "operationId": "streamRunEvents",
+  "kind": "response",
+  "status": 400,
+  "contentType": "application/problem+json",
+  "body": {
+    "type": "https://lucidity.dev/problems/validation-event-cursor-invalid",
+    "title": "Invalid event cursor",
+    "status": 400,
+    "code": "VALIDATION_EVENT_CURSOR_INVALID",
+    "detail": "The event cursor does not belong to this run.",
+    "field": "after"
+  }
+}

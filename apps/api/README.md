@@ -15,5 +15,12 @@ denies authenticated access until M15-02 provides authentication and workspace
 authorization; callers must not provide trusted tenant or actor scope through
 request headers.
 
+The published HTTP contract is [openapi.json](./openapi/openapi.json).
+Request/response examples are generated into `openapi/fixtures` from its
+examples. Run `pnpm --filter @lucidity-runtime/api fixtures:generate` after
+editing the schema; `pnpm --filter @lucidity-runtime/api fixtures:check` and the
+API test command verify generated fixtures are current and exercise their
+request/event shapes.
+
 Run resume, approval decisions, artifact retrieval, and tool discovery remain
 planned endpoints.

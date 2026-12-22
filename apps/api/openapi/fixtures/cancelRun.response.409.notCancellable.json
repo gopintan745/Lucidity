@@ -1,0 +1,13 @@
+{
+  "operationId": "cancelRun",
+  "kind": "response",
+  "status": 409,
+  "contentType": "application/problem+json",
+  "body": {
+    "type": "https://lucidity.dev/problems/run-not-cancellable",
+    "title": "Run cannot be cancelled",
+    "status": 409,
+    "code": "RUN_NOT_CANCELLABLE",
+    "detail": "The run is already in a terminal state."
+  }
+}

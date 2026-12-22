@@ -1,0 +1,34 @@
+{
+  "operationId": "getTask",
+  "kind": "response",
+  "status": 200,
+  "contentType": "application/json",
+  "body": {
+    "id": "00000000-0000-4000-8000-000000000010",
+    "ownerId": "00000000-0000-4000-8000-000000000003",
+    "projectId": "00000000-0000-4000-8000-000000000002",
+    "objective": "Summarize the supplied documents",
+    "agent": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "version": "agent-1.0.0"
+    },
+    "placement": "local",
+    "status": "queued",
+    "createdAt": "2026-12-22T12:00:00.000Z",
+    "latestRunId": "00000000-0000-4000-8000-000000000011",
+    "runs": [
+      {
+        "id": "00000000-0000-4000-8000-000000000011",
+        "attempt": 1,
+        "status": "queued",
+        "placement": "local",
+        "agent": {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "version": "agent-1.0.0"
+        },
+        "policyVersion": "policy-stub-v1",
+        "createdAt": "2026-12-22T12:00:00.000Z"
+      }
+    ]
+  }
+}

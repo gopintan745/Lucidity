@@ -1,0 +1,14 @@
+{
+  "operationId": "getRun",
+  "kind": "response",
+  "status": 404,
+  "contentType": "application/problem+json",
+  "body": {
+    "type": "https://lucidity.dev/problems/run-not-found",
+    "title": "Run not found",
+    "status": 404,
+    "code": "RUN_NOT_FOUND",
+    "detail": "Run is outside scope or does not exist.",
+    "field": "runId"
+  }
+}

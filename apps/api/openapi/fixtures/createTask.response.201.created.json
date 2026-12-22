@@ -1,0 +1,10 @@
+{
+  "operationId": "createTask",
+  "kind": "response",
+  "status": 201,
+  "contentType": "application/json",
+  "body": {
+    "taskId": "00000000-0000-4000-8000-000000000010",
+    "runId": "00000000-0000-4000-8000-000000000011"
+  }
+}

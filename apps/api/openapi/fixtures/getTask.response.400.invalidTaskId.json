@@ -1,0 +1,14 @@
+{
+  "operationId": "getTask",
+  "kind": "response",
+  "status": 400,
+  "contentType": "application/problem+json",
+  "body": {
+    "type": "https://lucidity.dev/problems/validation-scope-invalid",
+    "title": "Invalid task scope",
+    "status": 400,
+    "code": "VALIDATION_SCOPE_INVALID",
+    "detail": "taskId must be a canonical UUID.",
+    "field": "taskId"
+  }
+}

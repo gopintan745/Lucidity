@@ -1,0 +1,13 @@
+{
+  "operationId": "createTask",
+  "kind": "response",
+  "status": 409,
+  "contentType": "application/problem+json",
+  "body": {
+    "type": "https://lucidity.dev/problems/idempotency-key-conflict",
+    "title": "Idempotency key conflict",
+    "status": 409,
+    "code": "IDEMPOTENCY_KEY_CONFLICT",
+    "detail": "Idempotency key was already used for a different create-task request"
+  }
+}

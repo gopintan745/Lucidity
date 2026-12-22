@@ -1,0 +1,22 @@
+{
+  "operationId": "cancelRun",
+  "kind": "response",
+  "status": 202,
+  "contentType": "application/json",
+  "body": {
+    "run": {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "taskId": "00000000-0000-4000-8000-000000000010",
+      "attempt": 1,
+      "status": "cancelled",
+      "agent": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "version": "agent-1.0.0"
+      },
+      "placement": "local",
+      "policyVersion": "policy-stub-v1",
+      "createdAt": "2026-12-22T12:00:00.000Z",
+      "endedAt": "2026-12-22T12:01:00.000Z"
+    }
+  }
+}

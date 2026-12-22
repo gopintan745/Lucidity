@@ -1,0 +1,13 @@
+{
+  "operationId": "cancelRun",
+  "kind": "response",
+  "status": 500,
+  "contentType": "application/problem+json",
+  "body": {
+    "type": "https://lucidity.dev/problems/internal-error",
+    "title": "Internal server error",
+    "status": 500,
+    "code": "INTERNAL_ERROR",
+    "detail": "An unexpected error occurred."
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "operationId": "createTask",
+  "kind": "request",
+  "method": "POST",
+  "path": "/v1/tasks",
+  "headers": {},
+  "query": {},
+  "contentType": "application/json",
+  "body": {
+    "workspaceId": "00000000-0000-4000-8000-000000000001",
+    "projectId": "00000000-0000-4000-8000-000000000002",
+    "agent": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "version": "agent-1.0.0"
+    },
+    "objective": "Summarize the supplied documents",
+    "placement": "local",
+    "limits": {
+      "maxSteps": 20,
+      "maxToolCalls": 10,
+      "maxTokens": 50000,
+      "timeoutMs": 300000,
+      "maxRetries": 2
+    },
+    "inputArtifactIds": ["00000000-0000-4000-8000-000000000004"],
+    "idempotencyKey": "create-task-contract-001",
+    "metadata": {
+      "source": "openapi-fixture"
+    }
+  }
+}

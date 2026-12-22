@@ -8,7 +8,9 @@
     "db:migrate": "prisma migrate deploy",
     "db:reset": "prisma migrate reset && node prisma/seed.mjs",
     "db:seed": "node prisma/seed.mjs",
-    "test": "prisma generate && pnpm run build && node --test --test-concurrency=1 prisma/scope.test.mjs src/modules/tasks/create-task.validator.test.mjs src/modules/tasks/cancel-run.validator.test.mjs src/modules/events/run-event.repository.test.mjs src/modules/events/run-event.http.test.mjs src/http/http-routing.test.mjs",
+    "fixtures:generate": "node scripts/generate-openapi-fixtures.mjs",
+    "fixtures:check": "node scripts/generate-openapi-fixtures.mjs --check",
+    "test": "prisma generate && pnpm run build && pnpm run fixtures:check && node --test --test-concurrency=1 prisma/scope.test.mjs src/modules/tasks/create-task.validator.test.mjs src/modules/tasks/cancel-run.validator.test.mjs src/modules/events/run-event.repository.test.mjs src/modules/events/run-event.http.test.mjs src/modules/events/openapi-fixtures.test.mjs src/http/http-routing.test.mjs",
     "test:integration": "prisma migrate deploy && prisma generate && pnpm run build && node --test --test-concurrency=1 prisma/seed.integration.test.mjs prisma/repositories.integration.test.mjs prisma/outbox-transaction.integration.test.mjs prisma/outbox-publisher.integration.test.mjs prisma/bullmq-publisher.integration.test.mjs prisma/create-task.integration.test.mjs prisma/task-detail.integration.test.mjs prisma/http-routes.integration.test.mjs prisma/cancel-run.integration.test.mjs prisma/run-event-stream.integration.test.mjs",
     "start": "node dist/main.js",
     "dev": "node --watch dist/main.js"

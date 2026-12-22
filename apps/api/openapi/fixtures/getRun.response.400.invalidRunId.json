@@ -1,0 +1,14 @@
+{
+  "operationId": "getRun",
+  "kind": "response",
+  "status": 400,
+  "contentType": "application/problem+json",
+  "body": {
+    "type": "https://lucidity.dev/problems/validation-scope-invalid",
+    "title": "Invalid run scope",
+    "status": 400,
+    "code": "VALIDATION_SCOPE_INVALID",
+    "detail": "runId must be a canonical UUID.",
+    "field": "runId"
+  }
+}

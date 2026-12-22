@@ -1,0 +1,8 @@
+{
+  "operationId": "getTask",
+  "kind": "request",
+  "method": "GET",
+  "path": "/v1/tasks/00000000-0000-4000-8000-000000000010",
+  "headers": {},
+  "query": {}
+}

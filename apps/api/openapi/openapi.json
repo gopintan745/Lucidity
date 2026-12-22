@@ -1,0 +1,1100 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Lucidity Control-plane API",
+    "version": "1.0.0",
+    "description": "Current implemented task, run, and persisted event-stream HTTP contract. Actor and workspace scope are resolved by trusted server-side authentication; clients must not send tenant or actor identity headers."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Tasks"
+    },
+    {
+      "name": "Runs"
+    },
+    {
+      "name": "Events"
+    }
+  ],
+  "paths": {
+    "/v1/tasks": {
+      "post": {
+        "tags": ["Tasks"],
+        "operationId": "createTask",
+        "summary": "Create a task and its initial run",
+        "description": "Creates the task, queued run, initial run.queued event, and dispatch intent atomically. Idempotency is supplied in the JSON body as idempotencyKey.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTaskRequest"
+              },
+              "examples": {
+                "valid": {
+                  "summary": "Valid task creation request",
+                  "value": {
+                    "workspaceId": "00000000-0000-4000-8000-000000000001",
+                    "projectId": "00000000-0000-4000-8000-000000000002",
+                    "agent": {
+                      "id": "00000000-0000-4000-8000-000000000003",
+                      "version": "agent-1.0.0"
+                    },
+                    "objective": "Summarize the supplied documents",
+                    "placement": "local",
+                    "limits": {
+                      "maxSteps": 20,
+                      "maxToolCalls": 10,
+                      "maxTokens": 50000,
+                      "timeoutMs": 300000,
+                      "maxRetries": 2
+                    },
+                    "inputArtifactIds": ["00000000-0000-4000-8000-000000000004"],
+                    "idempotencyKey": "create-task-contract-001",
+                    "metadata": {
+                      "source": "openapi-fixture"
+                    }
+                  }
+                },
+                "invalidPlacement": {
+                  "summary": "Unsupported placement value",
+                  "value": {
+                    "workspaceId": "00000000-0000-4000-8000-000000000001",
+                    "agent": {
+                      "id": "00000000-0000-4000-8000-000000000003",
+                      "version": "agent-1.0.0"
+                    },
+                    "objective": "Summarize the supplied documents",
+                    "placement": "local_only",
+                    "idempotencyKey": "create-task-invalid-placement"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Task and initial run created or an identical idempotent request replayed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateTaskResponse"
+                },
+                "examples": {
+                  "created": {
+                    "summary": "Created task and run identifiers",
+                    "value": {
+                      "taskId": "00000000-0000-4000-8000-000000000010",
+                      "runId": "00000000-0000-4000-8000-000000000011"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body did not satisfy create-task validation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "invalidPlacement": {
+                    "summary": "Unsupported placement",
+                    "value": {
+                      "type": "https://lucidity.dev/problems/validation-placement-invalid",
+                      "title": "Invalid placement",
+                      "status": 400,
+                      "code": "VALIDATION_PLACEMENT_INVALID",
+                      "detail": "placement must be one of: local, cloud, hybrid.",
+                      "field": "placement"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "The idempotency key was already used for a different request.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "idempotencyConflict": {
+                    "summary": "Idempotency key conflict",
+                    "value": {
+                      "type": "https://lucidity.dev/problems/idempotency-key-conflict",
+                      "title": "Idempotency key conflict",
+                      "status": 409,
+                      "code": "IDEMPOTENCY_KEY_CONFLICT",
+                      "detail": "Idempotency key was already used for a different create-task request"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/tasks/{taskId}": {
+      "get": {
+        "tags": ["Tasks"],
+        "operationId": "getTask",
+        "summary": "Get a task and its run summaries",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/TaskId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Task details scoped to the authenticated workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDetail"
+                },
+                "examples": {
+                  "task": {
+                    "summary": "Task with its initial run",
+                    "value": {
+                      "id": "00000000-0000-4000-8000-000000000010",
+                      "ownerId": "00000000-0000-4000-8000-000000000003",
+                      "projectId": "00000000-0000-4000-8000-000000000002",
+                      "objective": "Summarize the supplied documents",
+                      "agent": {
+                        "id": "00000000-0000-4000-8000-000000000003",
+                        "version": "agent-1.0.0"
+                      },
+                      "placement": "local",
+                      "status": "queued",
+                      "createdAt": "2026-12-22T12:00:00.000Z",
+                      "latestRunId": "00000000-0000-4000-8000-000000000011",
+                      "runs": [
+                        {
+                          "id": "00000000-0000-4000-8000-000000000011",
+                          "attempt": 1,
+                          "status": "queued",
+                          "placement": "local",
+                          "agent": {
+                            "id": "00000000-0000-4000-8000-000000000003",
+                            "version": "agent-1.0.0"
+                          },
+                          "policyVersion": "policy-stub-v1",
+                          "createdAt": "2026-12-22T12:00:00.000Z"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The task identifier or scope is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "invalidTaskId": {
+                    "summary": "Malformed task identifier",
+                    "value": {
+                      "type": "https://lucidity.dev/problems/validation-scope-invalid",
+                      "title": "Invalid task scope",
+                      "status": 400,
+                      "code": "VALIDATION_SCOPE_INVALID",
+                      "detail": "taskId must be a canonical UUID.",
+                      "field": "taskId"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/TaskNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/runs/{runId}": {
+      "get": {
+        "tags": ["Runs"],
+        "operationId": "getRun",
+        "summary": "Get run status and public details",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RunId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Run details scoped to the authenticated workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetail"
+                },
+                "examples": {
+                  "run": {
+                    "summary": "Queued run",
+                    "value": {
+                      "id": "00000000-0000-4000-8000-000000000011",
+                      "taskId": "00000000-0000-4000-8000-000000000010",
+                      "attempt": 1,
+                      "status": "queued",
+                      "agent": {
+                        "id": "00000000-0000-4000-8000-000000000003",
+                        "version": "agent-1.0.0"
+                      },
+                      "placement": "local",
+                      "policyVersion": "policy-stub-v1",
+                      "createdAt": "2026-12-22T12:00:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The run identifier or scope is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "invalidRunId": {
+                    "summary": "Malformed run identifier",
+                    "value": {
+                      "type": "https://lucidity.dev/problems/validation-scope-invalid",
+                      "title": "Invalid run scope",
+                      "status": 400,
+                      "code": "VALIDATION_SCOPE_INVALID",
+                      "detail": "runId must be a canonical UUID.",
+                      "field": "runId"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RunNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/runs/{runId}/cancel": {
+      "post": {
+        "tags": ["Runs"],
+        "operationId": "cancelRun",
+        "summary": "Cancel a run",
+        "description": "Cancellation is idempotent. Repeated requests for an already-cancelled run return the current run without appending another cancellation event.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RunId"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelRunRequest"
+              },
+              "examples": {
+                "withReason": {
+                  "summary": "Cancellation with a reason",
+                  "value": {
+                    "reason": "User requested cancellation"
+                  }
+                },
+                "invalidReason": {
+                  "summary": "Invalid reason type",
+                  "value": {
+                    "reason": 42
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Run cancellation applied or already applied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelRunResponse"
+                },
+                "examples": {
+                  "cancelled": {
+                    "summary": "Cancelled run",
+                    "value": {
+                      "run": {
+                        "id": "00000000-0000-4000-8000-000000000011",
+                        "taskId": "00000000-0000-4000-8000-000000000010",
+                        "attempt": 1,
+                        "status": "cancelled",
+                        "agent": {
+                          "id": "00000000-0000-4000-8000-000000000003",
+                          "version": "agent-1.0.0"
+                        },
+                        "placement": "local",
+                        "policyVersion": "policy-stub-v1",
+                        "createdAt": "2026-12-22T12:00:00.000Z",
+                        "endedAt": "2026-12-22T12:01:00.000Z"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The run identifier or cancel request is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "invalidReason": {
+                    "summary": "Cancellation reason must be a string",
+                    "value": {
+                      "type": "https://lucidity.dev/problems/validation-cancel-reason-invalid",
+                      "title": "Invalid cancel reason",
+                      "status": 400,
+                      "code": "VALIDATION_CANCEL_REASON_INVALID",
+                      "detail": "reason must be a string.",
+                      "field": "reason"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RunNotFound"
+          },
+          "409": {
+            "description": "Run or task state prevents cancellation.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "notCancellable": {
+                    "summary": "Run is terminal",
+                    "value": {
+                      "type": "https://lucidity.dev/problems/run-not-cancellable",
+                      "title": "Run cannot be cancelled",
+                      "status": 409,
+                      "code": "RUN_NOT_CANCELLABLE",
+                      "detail": "The run is already in a terminal state."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/v1/runs/{runId}/events": {
+      "get": {
+        "tags": ["Events"],
+        "operationId": "streamRunEvents",
+        "summary": "Stream persisted run events",
+        "description": "Replays PostgreSQL events in ascending sequence order, then polls for new events. Each replay query is capped at 1,000 rows. A valid Last-Event-ID takes precedence over after; either value must be the UUID of an event belonging to this run. Each SSE data field contains an EventEnvelope JSON object.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RunId"
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "Resume after this persisted event UUID. Ignored when Last-Event-ID is provided.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000020"
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "description": "SSE reconnect cursor. Takes precedence over after.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000000-0000-4000-8000-000000000021"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-Sent Events. Each data field is a serialized EventEnvelope.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "examples": {
+                  "runQueued": {
+                    "summary": "Queued run event frame",
+                    "value": "id: 00000000-0000-4000-8000-000000000022\nevent: run.queued\ndata: {\"id\":\"00000000-0000-4000-8000-000000000022\",\"type\":\"run.queued\",\"schemaVersion\":1,\"aggregate\":{\"type\":\"run\",\"id\":\"00000000-0000-4000-8000-000000000011\",\"sequence\":1},\"occurredAt\":\"2026-12-22T12:00:00.000Z\",\"tenantId\":\"00000000-0000-4000-8000-000000000001\",\"traceId\":\"00000000-0000-4000-8000-000000000023\",\"data\":{\"runId\":\"00000000-0000-4000-8000-000000000011\",\"taskId\":\"00000000-0000-4000-8000-000000000010\",\"attempt\":1}}\n\n"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The run identifier or event cursor is invalid or does not belong to this run.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "examples": {
+                  "invalidCursor": {
+                    "summary": "Unknown or cross-run event cursor",
+                    "value": {
+                      "type": "https://lucidity.dev/problems/validation-event-cursor-invalid",
+                      "title": "Invalid event cursor",
+                      "status": 400,
+                      "code": "VALIDATION_EVENT_CURSOR_INVALID",
+                      "detail": "The event cursor does not belong to this run.",
+                      "field": "after"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/RunNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "TaskId": {
+        "name": "taskId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "example": "00000000-0000-4000-8000-000000000010"
+      },
+      "RunId": {
+        "name": "runId",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "example": "00000000-0000-4000-8000-000000000011"
+      }
+    },
+    "responses": {
+      "Unauthenticated": {
+        "description": "No authenticated actor context is available.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "examples": {
+              "authenticationRequired": {
+                "summary": "Authentication required",
+                "value": {
+                  "type": "https://lucidity.dev/problems/authentication-required",
+                  "title": "Authentication required",
+                  "status": 401,
+                  "code": "AUTHENTICATION_REQUIRED",
+                  "detail": "Authentication is required to access this resource."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The authenticated actor is not authorized for the workspace.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "examples": {
+              "scopeForbidden": {
+                "summary": "Workspace access denied",
+                "value": {
+                  "type": "https://lucidity.dev/problems/scope-forbidden",
+                  "title": "Access denied",
+                  "status": 403,
+                  "code": "SCOPE_FORBIDDEN",
+                  "detail": "The requested workspace is not available to this actor."
+                }
+              }
+            }
+          }
+        }
+      },
+      "TaskNotFound": {
+        "description": "Task does not exist in the authorized tenant and workspace.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "examples": {
+              "taskNotFound": {
+                "summary": "Task not found",
+                "value": {
+                  "type": "https://lucidity.dev/problems/task-not-found",
+                  "title": "Task not found",
+                  "status": 404,
+                  "code": "TASK_NOT_FOUND",
+                  "detail": "Task is outside scope or does not exist.",
+                  "field": "taskId"
+                }
+              }
+            }
+          }
+        }
+      },
+      "RunNotFound": {
+        "description": "Run does not exist in the authorized tenant and workspace.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "examples": {
+              "runNotFound": {
+                "summary": "Run not found",
+                "value": {
+                  "type": "https://lucidity.dev/problems/run-not-found",
+                  "title": "Run not found",
+                  "status": 404,
+                  "code": "RUN_NOT_FOUND",
+                  "detail": "Run is outside scope or does not exist.",
+                  "field": "runId"
+                }
+              }
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Unexpected server error. Internal exception details are not included.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            },
+            "examples": {
+              "internalError": {
+                "summary": "Sanitized server error",
+                "value": {
+                  "type": "https://lucidity.dev/problems/internal-error",
+                  "title": "Internal server error",
+                  "status": 500,
+                  "code": "INTERNAL_ERROR",
+                  "detail": "An unexpected error occurred."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "CreateTaskRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["workspaceId", "agent", "objective", "idempotencyKey"],
+        "properties": {
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agent": {
+            "$ref": "#/components/schemas/AgentRef"
+          },
+          "objective": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32768,
+            "description": "Must contain non-whitespace text. The server applies a 32,768 UTF-16 code-unit limit."
+          },
+          "placement": {
+            "$ref": "#/components/schemas/Placement"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/RunLimits"
+          },
+          "inputArtifactIds": {
+            "type": "array",
+            "maxItems": 256,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "\\S"
+          },
+          "metadata": {
+            "type": "object",
+            "propertyNames": {
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AgentRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "version"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        }
+      },
+      "Placement": {
+        "type": "string",
+        "enum": ["local", "cloud", "hybrid"]
+      },
+      "RunLimits": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["maxSteps", "maxToolCalls", "timeoutMs", "maxRetries"],
+        "properties": {
+          "maxSteps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "maxToolCalls": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "maxTokens": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "maxRetries": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "CreateTaskResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["taskId", "runId"],
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "TaskDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "ownerId",
+          "objective",
+          "agent",
+          "placement",
+          "status",
+          "createdAt",
+          "runs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "agent": {
+            "$ref": "#/components/schemas/AgentRef"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/Placement"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TaskStatus"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "latestRunId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunSummary"
+            }
+          }
+        }
+      },
+      "RunSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "attempt", "status", "placement", "agent", "policyVersion", "createdAt"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/Placement"
+          },
+          "agent": {
+            "$ref": "#/components/schemas/AgentRef"
+          },
+          "policyVersion": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RunDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "taskId",
+          "attempt",
+          "status",
+          "agent",
+          "placement",
+          "policyVersion",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "agent": {
+            "$ref": "#/components/schemas/AgentRef"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/Placement"
+          },
+          "policyVersion": {
+            "type": "string"
+          },
+          "workerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "leaseUntil": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TaskStatus": {
+        "type": "string",
+        "enum": ["queued", "active", "waiting_approval", "succeeded", "failed", "cancelled"]
+      },
+      "RunStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "provisioning",
+          "running",
+          "waiting_approval",
+          "paused",
+          "succeeded",
+          "failed",
+          "cancelled",
+          "expired"
+        ]
+      },
+      "CancelRunRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "At most 32 KiB when encoded as UTF-8."
+          }
+        }
+      },
+      "CancelRunResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["run"],
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/RunDetail"
+          }
+        }
+      },
+      "EventEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "schemaVersion",
+          "aggregate",
+          "occurredAt",
+          "tenantId",
+          "traceId",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "task.created",
+              "run.queued",
+              "run.started",
+              "run.paused",
+              "run.resumed",
+              "run.completed",
+              "run.failed",
+              "run.cancelled",
+              "step.started",
+              "step.completed",
+              "step.failed",
+              "tool.requested",
+              "tool.completed",
+              "approval.requested",
+              "approval.decided",
+              "artifact.created",
+              "worker.registered",
+              "worker.heartbeat"
+            ]
+          },
+          "schemaVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "aggregate": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "id", "sequence"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "minLength": 1
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "sequence": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "traceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "data": {}
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "title", "status", "code", "detail"],
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

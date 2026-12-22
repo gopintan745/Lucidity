@@ -1,0 +1,19 @@
+{
+  "operationId": "createTask",
+  "kind": "request",
+  "method": "POST",
+  "path": "/v1/tasks",
+  "headers": {},
+  "query": {},
+  "contentType": "application/json",
+  "body": {
+    "workspaceId": "00000000-0000-4000-8000-000000000001",
+    "agent": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "version": "agent-1.0.0"
+    },
+    "objective": "Summarize the supplied documents",
+    "placement": "local_only",
+    "idempotencyKey": "create-task-invalid-placement"
+  }
+}
