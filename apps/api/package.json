@@ -8,8 +8,8 @@
     "db:migrate": "prisma migrate deploy",
     "db:reset": "prisma migrate reset && node prisma/seed.mjs",
     "db:seed": "node prisma/seed.mjs",
-    "test": "prisma generate && pnpm run build && node --test --test-concurrency=1 prisma/scope.test.mjs src/modules/tasks/create-task.validator.test.mjs",
-    "test:integration": "prisma migrate deploy && prisma generate && pnpm run build && node --test --test-concurrency=1 prisma/seed.integration.test.mjs prisma/repositories.integration.test.mjs prisma/outbox-transaction.integration.test.mjs prisma/outbox-publisher.integration.test.mjs prisma/bullmq-publisher.integration.test.mjs prisma/create-task.integration.test.mjs prisma/task-detail.integration.test.mjs",
+    "test": "prisma generate && pnpm run build && node --test --test-concurrency=1 prisma/scope.test.mjs src/modules/tasks/create-task.validator.test.mjs src/http/http-routing.test.mjs",
+    "test:integration": "prisma migrate deploy && prisma generate && pnpm run build && node --test --test-concurrency=1 prisma/seed.integration.test.mjs prisma/repositories.integration.test.mjs prisma/outbox-transaction.integration.test.mjs prisma/outbox-publisher.integration.test.mjs prisma/bullmq-publisher.integration.test.mjs prisma/create-task.integration.test.mjs prisma/task-detail.integration.test.mjs prisma/http-routes.integration.test.mjs",
     "start": "node dist/main.js",
     "dev": "node --watch dist/main.js"
   },
@@ -19,7 +19,12 @@
   },
   "dependencies": {
     "@lucidity-runtime/contracts": "workspace:*",
+    "@nestjs/common": "^11.2.15",
+    "@nestjs/core": "^11.2.15",
+    "@nestjs/platform-express": "^11.2.15",
     "@prisma/client": "6.19.0",
-    "bullmq": "5.81.6"
+    "bullmq": "5.81.6",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
   }
 }
