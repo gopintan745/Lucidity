@@ -2,6 +2,11 @@
 
 NestJS application boundary for identity/workspaces, tasks, orchestration, policy, events, artifacts, workers, and REST/SSE endpoints.
 
+The health routes are `GET /health` (liveness) and `GET /ready` (readiness).
+Readiness probes PostgreSQL and the run-dispatch BullMQ queue in parallel, each
+with a one-second timeout, and returns 503 with dependency states when either
+probe fails. It does not expose connection details.
+
 The current HTTP routes are `POST /v1/tasks`, `GET /v1/tasks/:taskId`,
 `GET /v1/runs/:runId`, `POST /v1/runs/:runId/cancel`, and
 `GET /v1/runs/:runId/events`. Task creation, detail, cancellation, and event

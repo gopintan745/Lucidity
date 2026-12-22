@@ -10,10 +10,11 @@ const workspaceId = '00000000-0000-4000-8000-000000000001';
 const tenantId = '00000000-0000-4000-8000-000000000002';
 const actorId = '00000000-0000-4000-8000-000000000003';
 
-async function startApi(actorContextResolver) {
-  const app = await NestFactory.create(ApiModule.register({ prisma: {}, actorContextResolver }), {
-    logger: false,
-  });
+async function startApi(actorContextResolver, { prisma = {}, queueReadiness } = {}) {
+  const app = await NestFactory.create(
+    ApiModule.register({ prisma, actorContextResolver, queueReadiness }),
+    { logger: false },
+  );
   app.useGlobalFilters(new ApiProblemFilter());
   await app.listen(0, '127.0.0.1');
   const address = app.getHttpServer().address();
@@ -97,6 +98,108 @@ test('HTTP server preserves health and fails closed on task and run routes', asy
     });
     assert.equal(created.status, 401);
     assert.equal((await created.json()).code, 'AUTHENTICATION_REQUIRED');
+  } finally {
+    await app.close();
+  }
+});
+
+test('readiness reports database and queue availability without leaking probe errors', async () => {
+  let databaseAvailable = true;
+  let queueAvailable = true;
+  let queueProbeHangs = false;
+  const prisma = {
+    async $queryRaw(strings) {
+      assert.equal(strings[0], 'SELECT 1');
+      if (!databaseAvailable) throw new Error('private database connection details');
+      return [{ result: 1 }];
+    },
+  };
+  const queueReadiness = async () => {
+    if (queueProbeHangs) await new Promise(() => {});
+    if (!queueAvailable) throw new Error('private Redis connection details');
+  };
+  const { app, baseUrl } = await startApi(undefined, { prisma, queueReadiness });
+
+  try {
+    const cases = [
+      {
+        database: true,
+        queue: true,
+        status: 200,
+        body: {
+          status: 'ready',
+          dependencies: { database: 'available', queue: 'available' },
+        },
+      },
+      {
+        database: false,
+        queue: true,
+        status: 503,
+        body: {
+          status: 'not_ready',
+          dependencies: { database: 'unavailable', queue: 'available' },
+        },
+      },
+      {
+        database: true,
+        queue: false,
+        status: 503,
+        body: {
+          status: 'not_ready',
+          dependencies: { database: 'available', queue: 'unavailable' },
+        },
+      },
+      {
+        database: false,
+        queue: false,
+        status: 503,
+        body: {
+          status: 'not_ready',
+          dependencies: { database: 'unavailable', queue: 'unavailable' },
+        },
+      },
+      {
+        database: true,
+        queue: true,
+        queueProbeHangs: true,
+        status: 503,
+        body: {
+          status: 'not_ready',
+          dependencies: { database: 'available', queue: 'unavailable' },
+        },
+      },
+    ];
+
+    for (const testCase of cases) {
+      databaseAvailable = testCase.database;
+      queueAvailable = testCase.queue;
+      queueProbeHangs = testCase.queueProbeHangs ?? false;
+      const response = await fetch(`${baseUrl}/ready`);
+      assert.equal(response.status, testCase.status);
+      const body = await response.json();
+      assert.deepEqual(body, testCase.body);
+      assert.equal(JSON.stringify(body).includes('private '), false);
+    }
+  } finally {
+    await app.close();
+  }
+});
+
+test('readiness fails closed when no queue probe is configured', async () => {
+  const prisma = {
+    async $queryRaw() {
+      return [{ result: 1 }];
+    },
+  };
+  const { app, baseUrl } = await startApi(undefined, { prisma });
+
+  try {
+    const response = await fetch(`${baseUrl}/ready`);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      status: 'not_ready',
+      dependencies: { database: 'available', queue: 'unavailable' },
+    });
   } finally {
     await app.close();
   }

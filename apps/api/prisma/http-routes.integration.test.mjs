@@ -2,16 +2,53 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
+import { Queue } from 'bullmq';
 import { NestFactory } from '@nestjs/core';
 import { PrismaClient } from '@prisma/client';
+import { RUN_DISPATCH_QUEUE } from '@lucidity-runtime/contracts';
 import { ApiModule } from '../dist/http/api.module.js';
 import { ApiProblemFilter } from '../dist/http/api-problem.filter.js';
+import { redisConnection } from '../dist/modules/outbox/bullmq-run-dispatch.transport.js';
 
 const prisma = new PrismaClient();
 
 test.after(async () => {
   await prisma.$disconnect();
 });
+
+test(
+  'GET /ready reports real PostgreSQL and BullMQ dependency availability',
+  { skip: !process.env.DATABASE_URL || !process.env.REDIS_URL },
+  async () => {
+    const readinessQueue = new Queue(RUN_DISPATCH_QUEUE, {
+      connection: redisConnection(process.env.REDIS_URL),
+    });
+    const app = await NestFactory.create(
+      ApiModule.register({
+        prisma,
+        queueReadiness: async () => {
+          await readinessQueue.getJobCounts('waiting');
+        },
+      }),
+      { logger: false },
+    );
+    app.useGlobalFilters(new ApiProblemFilter());
+    await app.listen(0, '127.0.0.1');
+    const address = app.getHttpServer().address();
+
+    try {
+      const response = await fetch(`http://127.0.0.1:${address.port}/ready`);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), {
+        status: 'ready',
+        dependencies: { database: 'available', queue: 'available' },
+      });
+    } finally {
+      await app.close();
+      await readinessQueue.close();
+    }
+  },
+);
 
 test(
   'HTTP routes create a task and return scoped task/run details',

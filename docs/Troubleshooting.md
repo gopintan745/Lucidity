@@ -48,7 +48,7 @@ docker compose --env-file .env.local -f infra/docker-compose.yml logs redis
 docker compose --env-file .env.local -f infra/docker-compose.yml logs garage
 ```
 
-Do not start the API until PostgreSQL, Redis, and Garage report `healthy`. The health checks are the readiness boundary for M0.
+Do not start the API until PostgreSQL, Redis, and Garage report `healthy`. The Compose checks gate local startup; once the API is running, `GET /health` reports process liveness and `GET /ready` probes PostgreSQL and the BullMQ run-dispatch queue.
 
 ## Port collisions
 

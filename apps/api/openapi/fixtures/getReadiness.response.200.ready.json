@@ -1,0 +1,13 @@
+{
+  "operationId": "getReadiness",
+  "kind": "response",
+  "status": 200,
+  "contentType": "application/json",
+  "body": {
+    "status": "ready",
+    "dependencies": {
+      "database": "available",
+      "queue": "available"
+    }
+  }
+}

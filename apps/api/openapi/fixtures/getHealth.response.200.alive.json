@@ -1,0 +1,10 @@
+{
+  "operationId": "getHealth",
+  "kind": "response",
+  "status": 200,
+  "contentType": "application/json",
+  "body": {
+    "status": "ok",
+    "service": "api"
+  }
+}

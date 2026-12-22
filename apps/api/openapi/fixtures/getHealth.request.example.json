@@ -1,0 +1,8 @@
+{
+  "operationId": "getHealth",
+  "kind": "request",
+  "method": "GET",
+  "path": "/health",
+  "headers": {},
+  "query": {}
+}

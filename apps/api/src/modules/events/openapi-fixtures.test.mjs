@@ -42,6 +42,22 @@ test('generated OpenAPI request fixtures agree with create and cancel validators
 });
 
 test('generated OpenAPI response fixtures retain public response and SSE envelope shapes', () => {
+  const health = fixture('getHealth.response.200.alive.json');
+  assert.deepEqual(health.body, { status: 'ok', service: 'api' });
+
+  const ready = fixture('getReadiness.response.200.ready.json');
+  assert.equal(ready.status, 200);
+  assert.deepEqual(ready.body.dependencies, {
+    database: 'available',
+    queue: 'available',
+  });
+  const notReady = fixture('getReadiness.response.503.queueUnavailable.json');
+  assert.equal(notReady.status, 503);
+  assert.deepEqual(notReady.body.dependencies, {
+    database: 'available',
+    queue: 'unavailable',
+  });
+
   const created = fixture('createTask.response.201.created.json');
   assert.equal(created.status, 201);
   assert.deepEqual(Object.keys(created.body).sort(), ['runId', 'taskId']);

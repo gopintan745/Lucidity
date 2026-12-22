@@ -1,0 +1,8 @@
+{
+  "operationId": "getReadiness",
+  "kind": "request",
+  "method": "GET",
+  "path": "/ready",
+  "headers": {},
+  "query": {}
+}

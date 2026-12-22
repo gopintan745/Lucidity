@@ -12,6 +12,9 @@
   ],
   "tags": [
     {
+      "name": "Health"
+    },
+    {
       "name": "Tasks"
     },
     {
@@ -22,6 +25,99 @@
     }
   ],
   "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "operationId": "getHealth",
+        "summary": "Check whether the API process is alive",
+        "description": "Liveness only; this endpoint does not probe dependencies.",
+        "responses": {
+          "200": {
+            "description": "API process is alive.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "examples": {
+                  "alive": {
+                    "summary": "API process alive",
+                    "value": {
+                      "status": "ok",
+                      "service": "api"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ready": {
+      "get": {
+        "tags": ["Health"],
+        "operationId": "getReadiness",
+        "summary": "Check whether the API can serve requests",
+        "description": "Probes PostgreSQL and the run-dispatch BullMQ queue in parallel. Each probe is bounded to one second. A dependency failure returns 503 with per-dependency status and no connection details.",
+        "responses": {
+          "200": {
+            "description": "Database and queue are available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                },
+                "examples": {
+                  "ready": {
+                    "summary": "Dependencies available",
+                    "value": {
+                      "status": "ready",
+                      "dependencies": {
+                        "database": "available",
+                        "queue": "available"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "At least one database or queue probe failed or timed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                },
+                "examples": {
+                  "databaseUnavailable": {
+                    "summary": "Database unavailable",
+                    "value": {
+                      "status": "not_ready",
+                      "dependencies": {
+                        "database": "unavailable",
+                        "queue": "available"
+                      }
+                    }
+                  },
+                  "queueUnavailable": {
+                    "summary": "Queue unavailable",
+                    "value": {
+                      "status": "not_ready",
+                      "dependencies": {
+                        "database": "available",
+                        "queue": "unavailable"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tasks": {
       "post": {
         "tags": ["Tasks"],
@@ -678,6 +774,46 @@
       }
     },
     "schemas": {
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "service"],
+        "properties": {
+          "status": {
+            "const": "ok"
+          },
+          "service": {
+            "const": "api"
+          }
+        }
+      },
+      "Readiness": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status", "dependencies"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["ready", "not_ready"],
+            "description": "ready means both dependencies are available; otherwise not_ready."
+          },
+          "dependencies": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["database", "queue"],
+            "properties": {
+              "database": {
+                "type": "string",
+                "enum": ["available", "unavailable"]
+              },
+              "queue": {
+                "type": "string",
+                "enum": ["available", "unavailable"]
+              }
+            }
+          }
+        }
+      },
       "CreateTaskRequest": {
         "type": "object",
         "additionalProperties": false,
