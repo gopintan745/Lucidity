@@ -163,7 +163,8 @@ Suggested API:
 - `POST /v1/tasks`: create task with profile, placement, budget.
 - `GET /v1/tasks/{id}`: status and summary.
 - `POST /v1/tasks/{id}/cancel`; `POST /v1/runs/{id}/resume`.
-- `GET /v1/tasks/{id}/events`: SSE with event cursor.
+- `GET /v1/runs/{runId}/events`: SSE with a persisted event UUID cursor and
+  bounded PostgreSQL replay.
 - `POST /v1/approvals/{id}/decision`.
 - `GET /v1/artifacts/{id}`; `GET /v1/tools`.
 

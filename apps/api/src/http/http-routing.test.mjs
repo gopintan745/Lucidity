@@ -75,6 +75,16 @@ test('HTTP server preserves health and fails closed on task and run routes', asy
     assert.equal(cancellation.status, 401);
     assert.equal((await cancellation.json()).code, 'AUTHENTICATION_REQUIRED');
 
+    const events = await fetch(`${baseUrl}/v1/runs/${workspaceId}/events`, {
+      headers: {
+        'x-tenant-id': tenantId,
+        'x-actor-id': actorId,
+        'x-workspace-id': workspaceId,
+      },
+    });
+    assert.equal(events.status, 401);
+    assert.equal((await events.json()).code, 'AUTHENTICATION_REQUIRED');
+
     const created = await fetch(`${baseUrl}/v1/tasks`, {
       method: 'POST',
       headers: {
